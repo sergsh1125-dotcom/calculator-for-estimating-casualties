@@ -117,6 +117,8 @@ if "last_click_key" not in st.session_state:
     st.session_state.last_click_key = None
 if "auto_recalc_on_click" not in st.session_state:
     st.session_state.auto_recalc_on_click = True
+if "base_layer" not in st.session_state:
+    st.session_state.base_layer = "OpenStreetMap"
 
 def sync_coords_from_inputs():
     v = st.session_state.coord_version
@@ -199,7 +201,7 @@ if btn_calc:
     st.session_state.epicenter_set = True
     st.session_state.calculated = True
 
-# --- БЛОК 4: ПРАВА ПАНЕЛЬ (ЧИСТА КАРТА -> КЛІК -> ЗОНИ) ---
+# --- БЛОК 4: ПРАВА ПАНЕЛЬ (СТАБІЛЬНА ПІДКЛАДКА + КЛІК + ЗОНИ) ---
 with col_right:
     data = RADII_DATA[yield_val]
 
@@ -227,6 +229,13 @@ with col_right:
         unsafe_allow_html=True
     )
 
+    st.radio(
+        "Підкладка карти:",
+        ["OpenStreetMap", "Супутникова карта"],
+        horizontal=True,
+        key="base_layer"
+    )
+
     MAP_ZONE_STYLES = [
         {"cat": "destruction", "sub": "severe",   "name": "Зона значних руйнувань (44.8 кПа)",                  "color": "#FF0000", "fill": True,  "fill_opacity": 0.40},
         {"cat": "destruction", "sub": "moderate", "name": "Зона помірних руйнувань (10.3 кПа)",                 "color": "#FF8C00", "fill": True,  "fill_opacity": 0.35},
@@ -239,12 +248,14 @@ with col_right:
     m = folium.Map(location=[lat_val, lon_val], zoom_start=st.session_state.zoom, tiles=None)
     m.add_child(folium.LatLngPopup())
 
-    folium.TileLayer("openstreetmap", name="OpenStreetMap").add_to(m)
-    folium.TileLayer(
-        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        attr="Esri",
-        name="Супутникова карта"
-    ).add_to(m)
+    if st.session_state.base_layer == "OpenStreetMap":
+        folium.TileLayer("openstreetmap", name="OpenStreetMap").add_to(m)
+    else:
+        folium.TileLayer(
+            tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+            attr="Esri",
+            name="Супутникова карта"
+        ).add_to(m)
 
     if st.session_state.epicenter_set:
         zones_to_draw = []
@@ -280,10 +291,9 @@ with col_right:
             icon=folium.Icon(color="black", icon="warning-sign")
         ).add_to(m)
 
-    folium.LayerControl(position="topright").add_to(m)
-
     map_data = st_folium(
         m,
+        key="epicenter_map",
         width=None,
         height=440,
         use_container_width=True,
