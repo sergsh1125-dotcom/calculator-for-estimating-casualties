@@ -4,21 +4,19 @@ import folium
 from streamlit_folium import st_folium
 from data import RADII_DATA
 
-# 1. Конфігурація сторінки
+# --- БЛОК 1: КОНФІГУРАЦІЯ ТА СТИЛІ ---
 st.set_page_config(
     page_title="Прогнозування кількості постраждалих під час наземного ядерного вибуху",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
-# 2. Стилізація інтерфейсу
 st.markdown("""
     <style>
     .stApp {
         background-color: #0b0e14;
         color: #ffffff;
     }
-    
     .app-title {
         color: #FFD700;
         font-size: 22px;
@@ -27,7 +25,6 @@ st.markdown("""
         margin-bottom: 20px;
         letter-spacing: 0.5px;
     }
-    
     .sec-header {
         color: #FFD700;
         font-size: 15px;
@@ -35,12 +32,10 @@ st.markdown("""
         margin-top: 10px;
         margin-bottom: 8px;
     }
-    
     .yellow-divider {
         border-top: 1px solid #334155;
         margin: 12px 0;
     }
-    
     .map-top-bar {
         background-color: #161b22;
         border: 1px solid #FFD700;
@@ -52,7 +47,6 @@ st.markdown("""
         justify-content: space-between;
         border-radius: 2px 2px 0 0;
     }
-    
     .results-card {
         border: 1px solid #1e293b;
         background-color: #0d1117;
@@ -71,24 +65,22 @@ st.markdown("""
         border-bottom: 1px solid #334155;
         padding-bottom: 6px;
     }
-    .res-section-title { 
-        color: #FFD700; 
-        font-weight: 700; 
-        font-size: 13px; 
-        margin-top: 10px; 
-        margin-bottom: 4px; 
+    .res-section-title {
+        color: #FFD700;
+        font-weight: 700;
+        font-size: 13px;
+        margin-top: 10px;
+        margin-bottom: 4px;
     }
     .res-cat-1 { font-size: 13px; margin-left: 8px; margin-top: 3px; color: #E0E0E0; }
     .res-cat-2 { font-size: 13px; margin-left: 24px; margin-top: 2px; }
     .val-white { color: #FFFFFF !important; font-weight: bold; }
-    
     .color-sev { color: #FF0000 !important; font-weight: bold; }
     .color-mod { color: #FF8C00 !important; font-weight: bold; }
     .color-lit { color: #FFD700 !important; font-weight: bold; }
     .color-tr  { color: #1E90FF !important; font-weight: bold; }
     .color-b   { color: #A52A2A !important; font-weight: bold; }
     .color-r   { color: #FF69B4 !important; font-weight: bold; }
-    
     div.stButton > button:first-child {
         width: 100%;
         font-weight: bold;
@@ -108,34 +100,71 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
+# --- БЛОК 2: ІНІЦІАЛІЗАЦІЯ СТАНУ (SESSION STATE) ---
 if "calculated" not in st.session_state:
     st.session_state.calculated = False
+if "lat" not in st.session_state:
+    st.session_state.lat = 50.4501
+if "lon" not in st.session_state:
+    st.session_state.lon = 30.5234
+if "zoom" not in st.session_state:
+    st.session_state.zoom = 11
+if "last_click_key" not in st.session_state:
+    st.session_state.last_click_key = None
+if "auto_recalc_on_click" not in st.session_state:
+    st.session_state.auto_recalc_on_click = True
 
-# ДВОКОЛОНКОВИЙ МАКЕТ ГОЛОВНОЇ СТОРІНКИ
+def sync_coords_from_inputs():
+    st.session_state.lat = float(st.session_state.lat_input)
+    st.session_state.lon = float(st.session_state.lon_input)
+
+# --- БЛОК 3: ЛІВА ПАНЕЛЬ (ВХІДНІ ДАНІ) ---
 col_left, col_right = st.columns([1.1, 2.0], gap="medium")
 
-# --- ЛІВА ПАНЕЛЬ: ВХІДНІ ДАНІ ---
 with col_left:
     st.markdown('<div class="app-title">Прогнозування кількості постраждалих під час наземного ядерного вибуху</div>', unsafe_allow_html=True)
-    
+
     st.markdown('<div class="sec-header">Вихідні дані</div>', unsafe_allow_html=True)
     yield_val = st.selectbox(
         "Потужність ядерного вибуху (Кт):",
         options=list(RADII_DATA.keys()),
         index=2
     )
-    
+
     st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
-    
+
     st.markdown('<div class="sec-header">Координати епіцентру ядерного вибуху</div>', unsafe_allow_html=True)
+    st.caption("Натисніть на карту праворуч, щоб задати епіцентр, або відкоригуйте вручну.")
+
     col_lat, col_lon = st.columns(2)
     with col_lat:
-        lat_val = st.number_input("Широта (Lat):", value=50.4501, format="%.4f")
+        lat_val = st.number_input(
+            "Широта (Lat):",
+            value=float(st.session_state.lat),
+            min_value=-90.0,
+            max_value=90.0,
+            format="%.4f",
+            key="lat_input",
+            on_change=sync_coords_from_inputs
+        )
     with col_lon:
-        lon_val = st.number_input("Довгота (Lon):", value=30.5234, format="%.4f")
-        
+        lon_val = st.number_input(
+            "Довгота (Lon):",
+            value=float(st.session_state.lon),
+            min_value=-180.0,
+            max_value=180.0,
+            format="%.4f",
+            key="lon_input",
+            on_change=sync_coords_from_inputs
+        )
+
+    st.checkbox(
+        "Перераховувати автоматично при кліку на карті",
+        key="auto_recalc_on_click"
+    )
+
     st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
-    
+
     st.markdown('<div class="sec-header">Населення</div>', unsafe_allow_html=True)
     density_val = st.number_input(
         "Щільність населення в зонах руйнування (тис. осіб/кв. км):",
@@ -144,9 +173,9 @@ with col_left:
         value=4.0,
         step=0.1
     )
-    
+
     st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
-    
+
     btn_col1, btn_col2 = st.columns(2)
     with btn_col1:
         btn_calc = st.button("РОЗРАХУВАТИ")
@@ -155,17 +184,17 @@ with col_left:
 
 if btn_clear:
     st.session_state.calculated = False
+    st.session_state.last_click_key = None
     st.rerun()
 
 if btn_calc:
     st.session_state.calculated = True
 
-# --- ПРАВА ПАНЕЛЬ: КАРТА ТА РЕЗУЛЬТАТИ ---
+# --- БЛОК 4: ПРАВА ПАНЕЛЬ (КАРТА З ОБРОБКОЮ КЛІКУ) ---
 with col_right:
     data = RADII_DATA[yield_val]
-    
+
     r_rad_max = data["radiation"]["degree_1"]
-    
     max_radius = max(
         data["destruction"]["light"],
         data["trauma"]["light"],
@@ -176,29 +205,29 @@ with col_right:
 
     st.markdown(
         f'''<div class="map-top-bar">
-            <span>Радіус зони ураження ядерного вибуху: {max_radius:.2f} км</span>
-            <span>Площа зони ураження ядерного вибуху: {max_area:.2f} км²</span>
-        </div>''', 
+            <span>Епіцентр: {lat_val:.4f}, {lon_val:.4f}</span>
+            <span>Радіус: {max_radius:.2f} км | Площа: {max_area:.2f} км²</span>
+        </div>''',
         unsafe_allow_html=True
     )
 
-    # Налаштування стилів зон на карті (травмування, опіки та радіація — без заливки)
     MAP_ZONE_STYLES = [
-        {"cat": "destruction", "sub": "severe",   "name": "Зона значних руйнувань (44.8 кПа)",       "color": "#FF0000", "fill": True,  "fill_opacity": 0.40},
-        {"cat": "destruction", "sub": "moderate", "name": "Зона помірних руйнувань (10.3 кПа)",      "color": "#FF8C00", "fill": True,  "fill_opacity": 0.35},
-        {"cat": "destruction", "sub": "light",    "name": "Зона слабких руйнувань (3.45 кПа)",       "color": "#FFD700", "fill": True,  "fill_opacity": 0.25},
+        {"cat": "destruction", "sub": "severe",   "name": "Зона значних руйнувань (44.8 кПа)",                  "color": "#FF0000", "fill": True,  "fill_opacity": 0.40},
+        {"cat": "destruction", "sub": "moderate", "name": "Зона помірних руйнувань (10.3 кПа)",                 "color": "#FF8C00", "fill": True,  "fill_opacity": 0.35},
+        {"cat": "destruction", "sub": "light",    "name": "Зона слабких руйнувань (3.45 кПа)",                  "color": "#FFD700", "fill": True,  "fill_opacity": 0.25},
         {"cat": "trauma",      "sub": "light",    "name": "Зона травмування (легкі, середні та важкі травми)",  "color": "#1E90FF", "fill": False, "fill_opacity": 0.00},
-        {"cat": "burns",       "sub": "degree_1", "name": "Зона опіків (опіки I-ІІІ ступенів)",           "color": "#A52A2A", "fill": False, "fill_opacity": 0.00},
-        {"cat": "radiation",   "sub": "degree_1", "name": "Зона гострої променевої хвороби (ГПХ I-IV ступенів)",     "color": "#FF69B4", "fill": False, "fill_opacity": 0.00},
+        {"cat": "burns",       "sub": "degree_1", "name": "Зона опіків (опіки I-ІІІ ступенів)",                 "color": "#A52A2A", "fill": False, "fill_opacity": 0.00},
+        {"cat": "radiation",   "sub": "degree_1", "name": "Зона гострої променевої хвороби (ГПХ I-IV ступенів)", "color": "#FF69B4", "fill": False, "fill_opacity": 0.00},
     ]
 
-    m = folium.Map(location=[lat_val, lon_val], zoom_start=11, tiles=None)
-    
-    folium.TileLayer('openstreetmap', name='OpenStreetMap').add_to(m)
+    m = folium.Map(location=[lat_val, lon_val], zoom_start=st.session_state.zoom, tiles=None)
+    m.add_child(folium.LatLngPopup())
+
+    folium.TileLayer("openstreetmap", name="OpenStreetMap").add_to(m)
     folium.TileLayer(
-        tiles='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        attr='Esri',
-        name='Супутникова карта'
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        attr="Esri",
+        name="Супутникова карта"
     ).add_to(m)
 
     zones_to_draw = []
@@ -214,7 +243,7 @@ with col_right:
                 "fill": style["fill"],
                 "fill_opacity": style["fill_opacity"]
             })
-            
+
     zones_to_draw.sort(key=lambda x: x["radius_m"], reverse=True)
 
     for zone in zones_to_draw:
@@ -231,58 +260,78 @@ with col_right:
 
     folium.Marker(
         [lat_val, lon_val],
-        popup="<b>Епіцентр вибуху</b>",
+        popup=f"<b>Епіцентр вибуху</b><br>{lat_val:.4f}, {lon_val:.4f}",
         icon=folium.Icon(color="black", icon="warning-sign")
     ).add_to(m)
 
-    folium.LayerControl(position='topright').add_to(m)
-    st_folium(m, width=None, height=440, use_container_width=True)
+    folium.LayerControl(position="topright").add_to(m)
 
-    # --- ВИВІД РЕЗУЛЬТАТІВ У ДВІ КОЛОНКИ ПІД КАРТОЮ ---
+    map_data = st_folium(
+        m,
+        width=None,
+        height=440,
+        use_container_width=True,
+        returned_objects=["last_clicked", "zoom"]
+    )
+
+    # Перехоплення кліку на карті та оновлення координат
+    if map_data:
+        if map_data.get("zoom"):
+            st.session_state.zoom = map_data["zoom"]
+
+        clicked = map_data.get("last_clicked")
+        if clicked and "lat" in clicked and "lng" in clicked:
+            new_lat = round(float(clicked["lat"]), 4)
+            new_lon = round(float(clicked["lng"]), 4)
+            click_key = f"{new_lat:.4f},{new_lon:.4f}"
+
+            if click_key != st.session_state.last_click_key and (
+                abs(new_lat - st.session_state.lat) > 1e-6 or abs(new_lon - st.session_state.lon) > 1e-6
+            ):
+                st.session_state.last_click_key = click_key
+                st.session_state.lat = new_lat
+                st.session_state.lon = new_lon
+                st.session_state.lat_input = new_lat
+                st.session_state.lon_input = new_lon
+                if st.session_state.auto_recalc_on_click:
+                    st.session_state.calculated = True
+                st.rerun()
+
+    # --- БЛОК 5: РОЗРАХУНОК ТА ВИВІД РЕЗУЛЬТАТІВ ---
     if st.session_state.calculated:
         density_ppl = density_val * 1000
 
-        # 1. Радіуси руйнувань
         r_dest_sev = data["destruction"]["severe"]
         r_dest_mod = data["destruction"]["moderate"]
         r_dest_lit = data["destruction"]["light"]
 
-        # 2. Радіуси травм
-        r_tr_sev = data["trauma"]["severe"]      # P >= 100 кПа (важкі)
-        r_tr_mod = data["trauma"]["moderate"]    # P >= 50 кПа (середні)
-        r_tr_lit = data["trauma"]["light"]       # P >= 20 кПа (легкі)
+        r_tr_sev = data["trauma"]["severe"]
+        r_tr_mod = data["trauma"]["moderate"]
+        r_tr_lit = data["trauma"]["light"]
 
-        # 3. Радіуси опіків та радіації
         r_b_3, r_b_2, r_b_1 = data["burns"]["degree_3"], data["burns"]["degree_2"], data["burns"]["degree_1"]
         r_r_4, r_r_3, r_r_2, r_r_1 = data["radiation"]["degree_4"], data["radiation"]["degree_3"], data["radiation"]["degree_2"], data["radiation"]["degree_1"]
 
-        # 4. Обчислення площ зон руйнувань як окремих кілець
-        s_dest_sev = math.pi * (r_dest_sev ** 2)                                 # Значні (круг)
-        s_dest_mod = math.pi * max(0.0, (r_dest_mod ** 2) - (r_dest_sev ** 2))   # Помірні (кільце)
-        s_dest_lit = math.pi * max(0.0, (r_dest_lit ** 2) - (r_dest_mod ** 2))   # Слабкі (кільце)
+        s_dest_sev = math.pi * (r_dest_sev ** 2)
+        s_dest_mod = math.pi * max(0.0, (r_dest_mod ** 2) - (r_dest_sev ** 2))
+        s_dest_lit = math.pi * max(0.0, (r_dest_lit ** 2) - (r_dest_mod ** 2))
 
-        s_dest_total = s_dest_sev + s_dest_mod + s_dest_lit
-
-        # 5. Обчислення площ зон травмування за ступенями
-        s_tr_sev = math.pi * (r_tr_sev ** 2)                                # Важкі (круг)
-        s_tr_mod = math.pi * max(0.0, (r_tr_mod ** 2) - (r_tr_sev ** 2))    # Середні (кільце)
-        s_tr_lit = math.pi * max(0.0, (r_tr_lit ** 2) - (r_tr_mod ** 2))    # Легкі (кільце)
+        s_tr_sev = math.pi * (r_tr_sev ** 2)
+        s_tr_mod = math.pi * max(0.0, (r_tr_mod ** 2) - (r_tr_sev ** 2))
+        s_tr_lit = math.pi * max(0.0, (r_tr_lit ** 2) - (r_tr_mod ** 2))
         s_tr_total = s_tr_sev + s_tr_mod + s_tr_lit
 
-        # 6. Обчислення площ зон опіків за ступенями
-        s_b_3 = math.pi * (r_b_3 ** 2)                                      # ІІІ ступінь (круг)
-        s_b_2 = math.pi * max(0.0, (r_b_2 ** 2) - (r_b_3 ** 2))            # ІІ ступінь (кільце)
-        s_b_1_ring = math.pi * max(0.0, (r_b_1 ** 2) - (r_b_2 ** 2))       # І ступінь (кільце)
-        s_b_1 = math.pi * (r_b_1 ** 2)                                      # Всі ступені разом
+        s_b_3 = math.pi * (r_b_3 ** 2)
+        s_b_2 = math.pi * max(0.0, (r_b_2 ** 2) - (r_b_3 ** 2))
+        s_b_1_ring = math.pi * max(0.0, (r_b_1 ** 2) - (r_b_2 ** 2))
+        s_b_1 = math.pi * (r_b_1 ** 2)
 
-        # 7. Обчислення площ зон ГПХ за ступенями
-        s_r_4 = math.pi * (r_r_4 ** 2)                                      # IV ступінь (круг)
-        s_r_3 = math.pi * max(0.0, (r_r_3 ** 2) - (r_r_4 ** 2))            # ІІІ ступінь (кільце)
-        s_r_2 = math.pi * max(0.0, (r_r_2 ** 2) - (r_r_3 ** 2))            # ІІ ступінь (кільце)
-        s_r_1_ring = math.pi * max(0.0, (r_r_1 ** 2) - (r_r_2 ** 2))       # І ступінь (кільце)
-        s_r_1 = math.pi * (r_r_1 ** 2)                                      # Всі ступені разом
+        s_r_4 = math.pi * (r_r_4 ** 2)
+        s_r_3 = math.pi * max(0.0, (r_r_3 ** 2) - (r_r_4 ** 2))
+        s_r_2 = math.pi * max(0.0, (r_r_2 ** 2) - (r_r_3 ** 2))
+        s_r_1_ring = math.pi * max(0.0, (r_r_1 ** 2) - (r_r_2 ** 2))
+        s_r_1 = math.pi * (r_r_1 ** 2)
 
-        # 8. Розрахунок кількості постраждалих за ступенями
         has_trauma_sev = s_tr_sev * density_ppl
         has_trauma_mod = s_tr_mod * density_ppl
         has_trauma_lit = s_tr_lit * density_ppl
@@ -299,7 +348,6 @@ with col_right:
         has_rad_1 = s_r_1_ring * density_ppl
         has_rad_total = s_r_1 * density_ppl
 
-        # Інтегрування населення для виключення повторного рахунку
         all_radii = sorted(list(set([
             0.0, r_dest_sev, r_dest_mod, r_dest_lit,
             r_tr_sev, r_tr_mod, r_tr_lit,
@@ -314,10 +362,10 @@ with col_right:
         total_casualties = 0.0
 
         for i in range(len(all_radii) - 1):
-            r_in, r_out = all_radii[i], all_radii[i+1]
+            r_in, r_out = all_radii[i], all_radii[i + 1]
             r_mid = (r_in + r_out) / 2.0
-            
-            area = math.pi * (r_out**2 - r_in**2)
+
+            area = math.pi * (r_out ** 2 - r_in ** 2)
             pop = area * density_ppl
 
             in_dest_sev = r_mid <= r_dest_sev
@@ -339,8 +387,7 @@ with col_right:
             elif in_dest_lit:
                 pop_dest_lit += pop
 
-            is_casualty = has_tr or has_b or has_r
-            if is_casualty:
+            if has_tr or has_b or has_r:
                 total_casualties += pop
 
         def fmt_int(val: float) -> str:
