@@ -1,3 +1,7 @@
 streamlit>=1.25.0
 folium>=0.14.0
 streamlit-folium>=0.13.0
+fpdf2
+openpyxl
+pandas
+matplotlib
