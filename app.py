@@ -514,7 +514,7 @@ with col_right:
 </div>"""
             st.markdown(html_radii, unsafe_allow_html=True)
 
-        # --- БЛОК 6: ДРУК КАРТИ (PDF), ЗБЕРЕЖЕННЯ КАРТИ (HTML) ТА ЕКСПОРТ (CSV) ---
+        # --- БЛОК 6: ДРУК КАРТИ (PDF) ТА ЕКСПОРТ РОЗРАХУНКІВ (CSV) ---
         st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
         st.markdown('<div class="sec-header">Збереження карти та розрахунків</div>', unsafe_allow_html=True)
 
@@ -564,9 +564,7 @@ with col_right:
         writer.writerow(["Зона ураження", "Радіус (км)", "Площа (кв. км)"])
         writer.writerows(radii_rows)
 
-        map_html = m.get_root().render()
-
-        dl_col1, dl_col2, dl_col3 = st.columns(3, gap="medium")
+        dl_col1, dl_col2 = st.columns(2, gap="medium")
         with dl_col1:
             if st.button("ДРУК КАРТИ (PDF)", use_container_width=True):
                 components.html(
@@ -583,17 +581,6 @@ with col_right:
                 )
         with dl_col2:
             st.download_button(
-                label="ЗБЕРЕГТИ КАРТУ (HTML)",
-                data=map_html.encode("utf-8"),
-                file_name=f"cbrnu_map_{lat_val:.4f}_{lon_val:.4f}.html",
-                mime="text/html",
-                use_container_width=True,
-            )
-        with dl_col3:
-            st.download_button(
                 label="ЗБЕРЕГТИ РОЗРАХУНКИ (CSV)",
                 data=csv_buf.getvalue().encode("utf-8-sig"),
-                file_name=f"cbrnu_blast_{lat_val:.4f}_{lon_val:.4f}.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
+                file_name=f"cbrnu_blast_{lat_val:.4
