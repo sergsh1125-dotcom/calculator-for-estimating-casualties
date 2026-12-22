@@ -583,4 +583,7 @@ with col_right:
             st.download_button(
                 label="ЗБЕРЕГТИ РОЗРАХУНКИ (CSV)",
                 data=csv_buf.getvalue().encode("utf-8-sig"),
-                file_name=f"cbrnu_blast_{lat_val:.4
+                file_name=f"cbrnu_blast_{lat_val:.4f}_{lon_val:.4f}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
