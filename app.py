@@ -105,19 +105,26 @@ st.markdown("""
         [data-testid="stSidebar"],
         [data-testid="stHeader"],
         [data-testid="stToolbar"],
-        .stButton,
-        .stDownloadButton,
+        [data-testid="stHorizontalBlock"] > div:nth-child(1),
         .stRadio,
         .stCheckbox,
+        .stButton,
+        .stDownloadButton,
+        .results-card,
+        .sec-header,
+        .yellow-divider,
         iframe[title="streamlit.components.v1.html"] {
             display: none !important;
+        }
+        [data-testid="stHorizontalBlock"] > div:nth-child(2) {
+            width: 100% !important;
+            flex: 1 1 100% !important;
         }
         .stApp {
             background-color: #ffffff !important;
             color: #000000 !important;
         }
-        .map-top-bar,
-        .results-card {
+        .map-top-bar {
             break-inside: avoid;
             page-break-inside: avoid;
         }
@@ -507,9 +514,9 @@ with col_right:
 </div>"""
             st.markdown(html_radii, unsafe_allow_html=True)
 
-        # --- БЛОК 6: ТАБЛИЧНЕ ПЕРЕГЛЯДАННЯ, ДРУК (PDF) ТА ЕКСПОРТ (CSV) ---
+        # --- БЛОК 6: ДРУК КАРТИ (PDF), ЗБЕРЕЖЕННЯ КАРТИ (HTML) ТА ЕКСПОРТ (CSV) ---
         st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
-        st.markdown('<div class="sec-header">Табличне представлення та збереження</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sec-header">Збереження карти та розрахунків</div>', unsafe_allow_html=True)
 
         losses_rows = [
             ("Всього у зонах руйнування", int(round(pop_all_zones))),
@@ -557,9 +564,11 @@ with col_right:
         writer.writerow(["Зона ураження", "Радіус (км)", "Площа (кв. км)"])
         writer.writerows(radii_rows)
 
-        dl_col1, dl_col2 = st.columns(2, gap="medium")
+        map_html = m.get_root().render()
+
+        dl_col1, dl_col2, dl_col3 = st.columns(3, gap="medium")
         with dl_col1:
-            if st.button("ДРУК КАРТИ ТА ОБСТАНОВКИ (PDF)", use_container_width=True):
+            if st.button("ДРУК КАРТИ (PDF)", use_container_width=True):
                 components.html(
                     """
                     <script>
@@ -573,6 +582,14 @@ with col_right:
                     height=0,
                 )
         with dl_col2:
+            st.download_button(
+                label="ЗБЕРЕГТИ КАРТУ (HTML)",
+                data=map_html.encode("utf-8"),
+                file_name=f"cbrnu_map_{lat_val:.4f}_{lon_val:.4f}.html",
+                mime="text/html",
+                use_container_width=True,
+            )
+        with dl_col3:
             st.download_button(
                 label="ЗБЕРЕГТИ РОЗРАХУНКИ (CSV)",
                 data=csv_buf.getvalue().encode("utf-8-sig"),
