@@ -468,17 +468,17 @@ with col_right:
             html_radii = f"""<div class="results-card">
 <div class="res-main-title">РАДІУСИ ТА ПЛОЩА ЗОН УРАЖЕННЯ ЯДЕРНОГО ВИБУХУ</div>
 <div class="res-section-title">Радіуси та площа зон руйнувань:</div>
-<div class="res-cat-1 color-sev">• R зони значних руйнувань (Р=44,8 кПа) — <span class="val-white">{fmt_float(r_dest_sev)} км</span> (площа — <span class="val-white">{fmt_float(s_dest_sev)} кв.км</span>)</div>
-<div class="res-cat-1 color-mod">• R зони помірних руйнувань (Р=10,3 кПа) — <span class="val-white">{fmt_float(r_dest_mod)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_dest_mod)} кв.км</span>)</div>
-<div class="res-cat-1 color-lit">• R зони слабких руйнувань (Р=3,45 кПа) — <span class="val-white">{fmt_float(r_dest_lit)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_dest_lit)} кв.км</span>)</div>
+<div class="res-cat-1 color-sev">• R зони значних руйнувань (Р=44,8 кПа) (коло червоного кольору) — <span class="val-white">{fmt_float(r_dest_sev)} км</span> (площа — <span class="val-white">{fmt_float(s_dest_sev)} кв.км</span>)</div>
+<div class="res-cat-1 color-mod">• R зони помірних руйнувань (Р=10,3 кПа) (кільце помаранчевого кольору) — <span class="val-white">{fmt_float(r_dest_mod)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_dest_mod)} кв.км</span>)</div>
+<div class="res-cat-1 color-lit">• R зони слабких руйнувань (Р=3,45 кПа) (кільце жовтого кольору) — <span class="val-white">{fmt_float(r_dest_lit)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_dest_lit)} кв.км</span>)</div>
 
 <div class="res-section-title">Радіуси та площа зони травмування від дії ударної хвилі та надмірного тиску:</div>
-<div class="res-cat-1 color-tr">• R зони травмування (легке) (Р=20 кПа) — <span class="val-white">{fmt_float(r_tr_lit)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_tr_lit)} кв.км</span>)</div>
+<div class="res-cat-1 color-tr">• R зони травмування (легке) (Р=20 кПа) (коло з окружністю синього кольору) — <span class="val-white">{fmt_float(r_tr_lit)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_tr_lit)} кв.км</span>)</div>
 <div class="res-cat-1 color-tr">• R зони травмування (середнє) (Р=50 кПа) — <span class="val-white">{fmt_float(r_tr_mod)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_tr_mod)} кв.км</span>)</div>
 <div class="res-cat-1 color-tr">• R зони травмування (важке) (Р=100 кПа) — <span class="val-white">{fmt_float(r_tr_sev)} км</span> (площа — <span class="val-white">{fmt_float(s_tr_sev)} кв.км</span>)</div>
 
 <div class="res-section-title">Радіуси та площа зон ураження від світлового та іонізуючого випромінювання:</div>
-<div class="res-cat-1 color-b">• R зони опіків шкіри без захисту (I-ІІІ ступенів) — <span class="val-white">{fmt_float(r_b_1)} км</span> (площа — <span class="val-white">{fmt_float(s_b_1)} кв.км</span>)</div>
-<div class="res-cat-1 color-r">• R зони гострої променевої хвороби (І-ІV ступенів) — <span class="val-white">{fmt_float(r_r_1)} км</span> (площа — <span class="val-white">{fmt_float(s_r_1)} кв.км</span>)</div>
+<div class="res-cat-1 color-b">• R зони опіків шкіри без захисту (I-ІІІ ступенів) (коло з окружністю коричневого кольору) — <span class="val-white">{fmt_float(r_b_1)} км</span> (площа — <span class="val-white">{fmt_float(s_b_1)} кв.км</span>)</div>
+<div class="res-cat-1 color-r">• R зони гострої променевої хвороби (І-ІV ступенів) (коло з окружністю рожевого кольору) — <span class="val-white">{fmt_float(r_r_1)} км</span> (площа — <span class="val-white">{fmt_float(s_r_1)} кв.км</span>)</div>
 </div>"""
             st.markdown(html_radii, unsafe_allow_html=True)
