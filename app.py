@@ -142,7 +142,7 @@ with col_left:
     st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="sec-header">Координати епіцентру ядерного вибуху</div>', unsafe_allow_html=True)
-    st.caption("На старті карта чиста. Клікніть на карті, щоб обрати епіцентр, або введіть координати вручну.")
+    st.caption("На старті карта чиста. Клікніть на карті, щоб обрати епіцентр ядерного вибуху або введіть координати вручну.")
 
     v = st.session_state.coord_version
     col_lat, col_lon = st.columns(2)
@@ -218,7 +218,7 @@ with col_right:
         top_bar_left = f"Епіцентр: {lat_val:.4f}, {lon_val:.4f}"
         top_bar_right = f"Радіус: {max_radius:.2f} км | Площа: {max_area:.2f} км²"
     else:
-        top_bar_left = "Епіцентр не обрано — клікніть на карті"
+        top_bar_left = "Епіцентр ядерного вибуху не обрано — клікніть на карті"
         top_bar_right = f"Потужність: {yield_val}"
 
     st.markdown(
