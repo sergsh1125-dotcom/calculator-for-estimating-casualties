@@ -1,7 +1,12 @@
+import io
 import math
 import streamlit as st
 import folium
 from streamlit_folium import st_folium
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+from fpdf import FPDF
 from data import RADII_DATA
 
 # --- БЛОК 1: КОНФІГУРАЦІЯ ТА СТИЛІ ---
@@ -99,6 +104,94 @@ st.markdown("""
     }
     </style>
 """, unsafe_allow_html=True)
+
+
+# --- ДОПОМІЖНІ ФУНКЦІЇ ЕКСПОРТУ (PDF ТА EXCEL) ---
+def create_excel_report(params: dict, losses_rows: list, radii_rows: list) -> bytes:
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        df_params = pd.DataFrame(list(params.items()), columns=["Параметр", "Значення"])
+        df_params.to_excel(writer, sheet_name="Вхідні дані", index=False)
+
+        df_losses = pd.DataFrame(losses_rows, columns=["Показник", "Кількість (осіб)"])
+        df_losses.to_excel(writer, sheet_name="Втрати населення", index=False)
+
+        df_radii = pd.DataFrame(radii_rows, columns=["Зона ураження", "Радіус (км)", "Площа (кв. км)"])
+        df_radii.to_excel(writer, sheet_name="Зони ураження", index=False)
+
+        for sheet_name in writer.sheets:
+            ws = writer.sheets[sheet_name]
+            for col in ws.columns:
+                max_len = max(len(str(cell.value or "")) for cell in col)
+                col_letter = col[0].column_letter
+                ws.column_dimensions[col_letter].width = min(max_len + 4, 65)
+
+    return output.getvalue()
+
+
+def create_pdf_map_report(lat: float, lon: float, yield_val, density_val: float, zones_to_draw: list) -> bytes:
+    fig, ax = plt.subplots(figsize=(7, 7), dpi=150)
+    fig.patch.set_facecolor("#0b0e14")
+    ax.set_facecolor("#161b22")
+
+    max_r = max(z["radius_km"] for z in zones_to_draw) if zones_to_draw else 1.0
+
+    for z in zones_to_draw:
+        r_km = z["radius_km"]
+        circle = patches.Circle(
+            (0, 0),
+            radius=r_km,
+            edgecolor=z["color"],
+            facecolor=z["color"] if z["fill"] else "none",
+            alpha=z["fill_opacity"] if z["fill"] else 1.0,
+            linewidth=2.0 if not z["fill"] else 1.2,
+            label=f"{z['name']} — {r_km:.2f} км"
+        )
+        ax.add_patch(circle)
+
+    ax.plot(0, 0, marker="X", color="#FFFFFF", markersize=10, markeredgecolor="#000000", label="Епіцентр")
+
+    limit = max_r * 1.15
+    ax.set_xlim(-limit, limit)
+    ax.set_ylim(-limit, limit)
+    ax.set_aspect("equal")
+    ax.grid(True, linestyle="--", alpha=0.3, color="#94a3b8")
+    ax.tick_params(colors="#E0E0E0")
+    ax.set_xlabel("Відстань, км (Захід ↔ Схід)", color="#FFD700")
+    ax.set_ylabel("Відстань, км (Південь ↔ Північ)", color="#FFD700")
+    ax.set_title(
+        f"Схема зон ураження | Епіцентр: {lat:.4f}, {lon:.4f} | {yield_val}",
+        color="#FFD700", fontsize=11, pad=12
+    )
+    ax.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.12),
+        ncol=1,
+        fontsize=8,
+        facecolor="#0d1117",
+        labelcolor="white"
+    )
+
+    img_buf = io.BytesIO()
+    plt.savefig(img_buf, format="png", bbox_inches="tight", facecolor=fig.get_facecolor())
+    plt.close(fig)
+    img_buf.seek(0)
+
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.add_page()
+    pdf.set_fill_color(11, 14, 20)
+    pdf.rect(0, 0, 210, 297, "F")
+
+    pdf.set_text_color(255, 215, 0)
+    pdf.set_font("Helvetica", "B", 14)
+    pdf.cell(0, 10, f"Nuclear Blast Map | Lat: {lat:.4f}, Lon: {lon:.4f}", ln=True, align="C")
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(224, 224, 224)
+    pdf.cell(0, 7, f"Yield: {yield_val} | Density: {density_val:.1f}k ppl/km2", ln=True, align="C")
+
+    pdf.image(img_buf, x=15, y=32, w=180)
+    return bytes(pdf.output())
+
 
 # --- БЛОК 2: ІНІЦІАЛІЗАЦІЯ СТАНУ (SESSION STATE) ---
 if "calculated" not in st.session_state:
@@ -257,8 +350,8 @@ with col_right:
             name="Супутникова карта"
         ).add_to(m)
 
+    zones_to_draw = []
     if st.session_state.epicenter_set:
-        zones_to_draw = []
         for style in MAP_ZONE_STYLES:
             cat, sub = style["cat"], style["sub"]
             if cat in data and sub in data[cat]:
@@ -300,7 +393,6 @@ with col_right:
         returned_objects=["last_clicked", "zoom"]
     )
 
-    # Перехоплення кліку на карті та вмикання епіцентру через coord_version
     if map_data:
         if map_data.get("zoom"):
             st.session_state.zoom = map_data["zoom"]
@@ -482,3 +574,67 @@ with col_right:
 <div class="res-cat-1 color-r">• R зони гострої променевої хвороби (І-ІV ступенів) (коло з окружністю рожевого кольору) — <span class="val-white">{fmt_float(r_r_1)} км</span> (площа — <span class="val-white">{fmt_float(s_r_1)} кв.км</span>)</div>
 </div>"""
             st.markdown(html_radii, unsafe_allow_html=True)
+
+        # --- БЛОК 6: ТАБЛИЧНИЙ ПЕРЕГЛЯД ТА ЕКСПОРТ (PDF / EXCEL) ---
+        st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
+        st.markdown('<div class="sec-header">Табличне представлення та експорт звіту</div>', unsafe_allow_html=True)
+
+        params_dict = {
+            "Потужність вибуху": yield_val,
+            "Широта (Lat)": f"{lat_val:.4f}",
+            "Довгота (Lon)": f"{lon_val:.4f}",
+            "Щільність населення (тис. осіб/кв. км)": density_val,
+        }
+
+        losses_rows = [
+            ("Всього у зонах руйнування", int(round(pop_all_zones))),
+            ("Зона значних руйнувань", int(round(pop_dest_sev))),
+            ("Зона помірних руйнувань", int(round(pop_dest_mod))),
+            ("Зона слабких руйнувань", int(round(pop_dest_lit))),
+            ("Всього постраждалих", int(round(total_casualties))),
+            ("З травмами (всього)", int(round(has_trauma_total))),
+            (" - легкого ступеню", int(round(has_trauma_lit))),
+            (" - середнього ступеню", int(round(has_trauma_mod))),
+            (" - важкого ступеню", int(round(has_trauma_sev))),
+            ("З опіками шкіри (всього)", int(round(has_burns_total))),
+            (" - І ступеня", int(round(has_burns_1))),
+            (" - ІІ ступеня", int(round(has_burns_2))),
+            (" - ІІІ ступеня", int(round(has_burns_3))),
+            ("З гострою променевою хворобою (всього)", int(round(has_rad_total))),
+            (" - І ступеня", int(round(has_rad_1))),
+            (" - ІІ ступеня", int(round(has_rad_2))),
+            (" - ІІІ ступеня", int(round(has_rad_3))),
+            (" - IV ступеня", int(round(has_rad_4))),
+        ]
+
+        radii_rows = [
+            ("Зона значних руйнувань (44,8 кПа)", round(r_dest_sev, 2), round(s_dest_sev, 2)),
+            ("Зона помірних руйнувань (10,3 кПа)", round(r_dest_mod, 2), round(s_dest_mod, 2)),
+            ("Зона слабких руйнувань (3,45 кПа)", round(r_dest_lit, 2), round(s_dest_lit, 2)),
+            ("Травмування легке (20 кПа)", round(r_tr_lit, 2), round(s_tr_lit, 2)),
+            ("Травмування середнє (50 кПа)", round(r_tr_mod, 2), round(s_tr_mod, 2)),
+            ("Травмування важке (100 кПа)", round(r_tr_sev, 2), round(s_tr_sev, 2)),
+            ("Опіки шкіри (І-ІІІ ступенів)", round(r_b_1, 2), round(s_b_1, 2)),
+            ("Гостра променева хвороба (І-IV ступенів)", round(r_r_1, 2), round(s_r_1, 2)),
+        ]
+
+        df_summary = pd.DataFrame(losses_rows, columns=["Показник", "Кількість (осіб)"])
+        st.dataframe(df_summary, use_container_width=True, hide_index=True)
+
+        dl_col1, dl_col2 = st.columns(2, gap="medium")
+        with dl_col1:
+            st.download_button(
+                label="ЗБЕРЕГТИ КАРТУ (PDF)",
+                data=create_pdf_map_report(lat_val, lon_val, yield_val, density_val, zones_to_draw),
+                file_name=f"blast_map_{lat_val:.4f}_{lon_val:.4f}.pdf",
+                mime="application/pdf",
+                use_container_width=True
+            )
+        with dl_col2:
+            st.download_button(
+                label="ЗБЕРЕГТИ РОЗРАХУНКИ (EXCEL)",
+                data=create_excel_report(params_dict, losses_rows, radii_rows),
+                file_name=f"blast_report_{lat_val:.4f}_{lon_val:.4f}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True
+            )
