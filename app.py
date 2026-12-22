@@ -103,20 +103,26 @@ st.markdown("""
 # --- БЛОК 2: ІНІЦІАЛІЗАЦІЯ СТАНУ (SESSION STATE) ---
 if "calculated" not in st.session_state:
     st.session_state.calculated = False
+if "epicenter_set" not in st.session_state:
+    st.session_state.epicenter_set = False
 if "lat" not in st.session_state:
     st.session_state.lat = 50.4501
 if "lon" not in st.session_state:
     st.session_state.lon = 30.5234
 if "zoom" not in st.session_state:
-    st.session_state.zoom = 11
+    st.session_state.zoom = 7
+if "coord_version" not in st.session_state:
+    st.session_state.coord_version = 0
 if "last_click_key" not in st.session_state:
     st.session_state.last_click_key = None
 if "auto_recalc_on_click" not in st.session_state:
     st.session_state.auto_recalc_on_click = True
 
 def sync_coords_from_inputs():
-    st.session_state.lat = float(st.session_state.lat_input)
-    st.session_state.lon = float(st.session_state.lon_input)
+    v = st.session_state.coord_version
+    st.session_state.lat = float(st.session_state[f"lat_input_{v}"])
+    st.session_state.lon = float(st.session_state[f"lon_input_{v}"])
+    st.session_state.epicenter_set = True
 
 # --- БЛОК 3: ЛІВА ПАНЕЛЬ (ВХІДНІ ДАНІ) ---
 col_left, col_right = st.columns([1.1, 2.0], gap="medium")
@@ -134,8 +140,9 @@ with col_left:
     st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="sec-header">Координати епіцентру ядерного вибуху</div>', unsafe_allow_html=True)
-    st.caption("Натисніть на карту праворуч, щоб задати епіцентр, або відкоригуйте вручну.")
+    st.caption("На старті карта чиста. Клікніть на карті, щоб обрати епіцентр, або введіть координати вручну.")
 
+    v = st.session_state.coord_version
     col_lat, col_lon = st.columns(2)
     with col_lat:
         lat_val = st.number_input(
@@ -144,7 +151,7 @@ with col_left:
             min_value=-90.0,
             max_value=90.0,
             format="%.4f",
-            key="lat_input",
+            key=f"lat_input_{v}",
             on_change=sync_coords_from_inputs
         )
     with col_lon:
@@ -154,7 +161,7 @@ with col_left:
             min_value=-180.0,
             max_value=180.0,
             format="%.4f",
-            key="lon_input",
+            key=f"lon_input_{v}",
             on_change=sync_coords_from_inputs
         )
 
@@ -184,13 +191,15 @@ with col_left:
 
 if btn_clear:
     st.session_state.calculated = False
+    st.session_state.epicenter_set = False
     st.session_state.last_click_key = None
     st.rerun()
 
 if btn_calc:
+    st.session_state.epicenter_set = True
     st.session_state.calculated = True
 
-# --- БЛОК 4: ПРАВА ПАНЕЛЬ (КАРТА З ОБРОБКОЮ КЛІКУ) ---
+# --- БЛОК 4: ПРАВА ПАНЕЛЬ (ЧИСТА КАРТА -> КЛІК -> ЗОНИ) ---
 with col_right:
     data = RADII_DATA[yield_val]
 
@@ -203,10 +212,17 @@ with col_right:
     )
     max_area = math.pi * (max_radius ** 2)
 
+    if st.session_state.epicenter_set:
+        top_bar_left = f"Епіцентр: {lat_val:.4f}, {lon_val:.4f}"
+        top_bar_right = f"Радіус: {max_radius:.2f} км | Площа: {max_area:.2f} км²"
+    else:
+        top_bar_left = "Епіцентр не обрано — клікніть на карті"
+        top_bar_right = f"Потужність: {yield_val}"
+
     st.markdown(
         f'''<div class="map-top-bar">
-            <span>Епіцентр: {lat_val:.4f}, {lon_val:.4f}</span>
-            <span>Радіус: {max_radius:.2f} км | Площа: {max_area:.2f} км²</span>
+            <span>{top_bar_left}</span>
+            <span>{top_bar_right}</span>
         </div>''',
         unsafe_allow_html=True
     )
@@ -230,39 +246,39 @@ with col_right:
         name="Супутникова карта"
     ).add_to(m)
 
-    zones_to_draw = []
-    for style in MAP_ZONE_STYLES:
-        cat, sub = style["cat"], style["sub"]
-        if cat in data and sub in data[cat]:
-            r_km = data[cat][sub]
-            zones_to_draw.append({
-                "name": style["name"],
-                "radius_m": r_km * 1000,
-                "radius_km": r_km,
-                "color": style["color"],
-                "fill": style["fill"],
-                "fill_opacity": style["fill_opacity"]
-            })
+    if st.session_state.epicenter_set:
+        zones_to_draw = []
+        for style in MAP_ZONE_STYLES:
+            cat, sub = style["cat"], style["sub"]
+            if cat in data and sub in data[cat]:
+                r_km = data[cat][sub]
+                zones_to_draw.append({
+                    "name": style["name"],
+                    "radius_m": r_km * 1000,
+                    "radius_km": r_km,
+                    "color": style["color"],
+                    "fill": style["fill"],
+                    "fill_opacity": style["fill_opacity"]
+                })
 
-    zones_to_draw.sort(key=lambda x: x["radius_m"], reverse=True)
+        zones_to_draw.sort(key=lambda x: x["radius_m"], reverse=True)
 
-    for zone in zones_to_draw:
-        folium.Circle(
-            location=[lat_val, lon_val],
-            radius=zone["radius_m"],
-            color=zone["color"],
-            fill=zone["fill"],
-            fill_color=zone["color"],
-            fill_opacity=zone["fill_opacity"],
-            weight=2.0 if not zone["fill"] else 1.5,
-            popup=f"<b>{zone['name']}</b><br>Радіус: {zone['radius_km']:.2f} км"
+        for zone in zones_to_draw:
+            folium.Circle(
+                location=[lat_val, lon_val],
+                radius=zone["radius_m"],
+                color=zone["color"],
+                fill=zone["fill"],
+                fill_color=zone["color"],
+                fill_opacity=zone["fill_opacity"],
+                weight=2.0 if not zone["fill"] else 1.5
+            ).add_to(m)
+
+        folium.Marker(
+            [lat_val, lon_val],
+            popup=f"<b>Епіцентр вибуху</b><br>{lat_val:.4f}, {lon_val:.4f}",
+            icon=folium.Icon(color="black", icon="warning-sign")
         ).add_to(m)
-
-    folium.Marker(
-        [lat_val, lon_val],
-        popup=f"<b>Епіцентр вибуху</b><br>{lat_val:.4f}, {lon_val:.4f}",
-        icon=folium.Icon(color="black", icon="warning-sign")
-    ).add_to(m)
 
     folium.LayerControl(position="topright").add_to(m)
 
@@ -274,7 +290,7 @@ with col_right:
         returned_objects=["last_clicked", "zoom"]
     )
 
-    # Перехоплення кліку на карті та оновлення координат
+    # Перехоплення кліку на карті та вмикання епіцентру через coord_version
     if map_data:
         if map_data.get("zoom"):
             st.session_state.zoom = map_data["zoom"]
@@ -285,20 +301,26 @@ with col_right:
             new_lon = round(float(clicked["lng"]), 4)
             click_key = f"{new_lat:.4f},{new_lon:.4f}"
 
-            if click_key != st.session_state.last_click_key and (
-                abs(new_lat - st.session_state.lat) > 1e-6 or abs(new_lon - st.session_state.lon) > 1e-6
-            ):
+            should_update = (
+                not st.session_state.epicenter_set
+                or (
+                    click_key != st.session_state.last_click_key
+                    and (abs(new_lat - st.session_state.lat) > 1e-6 or abs(new_lon - st.session_state.lon) > 1e-6)
+                )
+            )
+
+            if should_update:
                 st.session_state.last_click_key = click_key
                 st.session_state.lat = new_lat
                 st.session_state.lon = new_lon
-                st.session_state.lat_input = new_lat
-                st.session_state.lon_input = new_lon
+                st.session_state.epicenter_set = True
+                st.session_state.coord_version += 1
                 if st.session_state.auto_recalc_on_click:
                     st.session_state.calculated = True
                 st.rerun()
 
     # --- БЛОК 5: РОЗРАХУНОК ТА ВИВІД РЕЗУЛЬТАТІВ ---
-    if st.session_state.calculated:
+    if st.session_state.calculated and st.session_state.epicenter_set:
         density_ppl = density_val * 1000
 
         r_dest_sev = data["destruction"]["severe"]
