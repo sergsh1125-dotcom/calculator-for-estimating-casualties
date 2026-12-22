@@ -1,12 +1,10 @@
+import csv
 import io
 import math
 import streamlit as st
+import streamlit.components.v1 as components
 import folium
 from streamlit_folium import st_folium
-import pandas as pd
-import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-from fpdf import FPDF
 from data import RADII_DATA
 
 # --- БЛОК 1: КОНФІГУРАЦІЯ ТА СТИЛІ ---
@@ -102,96 +100,30 @@ st.markdown("""
         background-color: #8B0000 !important;
         color: #FFFFFF !important;
     }
+
+    @media print {
+        [data-testid="stSidebar"],
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        .stButton,
+        .stDownloadButton,
+        .stRadio,
+        .stCheckbox,
+        iframe[title="streamlit.components.v1.html"] {
+            display: none !important;
+        }
+        .stApp {
+            background-color: #ffffff !important;
+            color: #000000 !important;
+        }
+        .map-top-bar,
+        .results-card {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+    }
     </style>
 """, unsafe_allow_html=True)
-
-
-# --- ДОПОМІЖНІ ФУНКЦІЇ ЕКСПОРТУ (PDF ТА EXCEL) ---
-def create_excel_report(params: dict, losses_rows: list, radii_rows: list) -> bytes:
-    output = io.BytesIO()
-    with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        df_params = pd.DataFrame(list(params.items()), columns=["Параметр", "Значення"])
-        df_params.to_excel(writer, sheet_name="Вхідні дані", index=False)
-
-        df_losses = pd.DataFrame(losses_rows, columns=["Показник", "Кількість (осіб)"])
-        df_losses.to_excel(writer, sheet_name="Втрати населення", index=False)
-
-        df_radii = pd.DataFrame(radii_rows, columns=["Зона ураження", "Радіус (км)", "Площа (кв. км)"])
-        df_radii.to_excel(writer, sheet_name="Зони ураження", index=False)
-
-        for sheet_name in writer.sheets:
-            ws = writer.sheets[sheet_name]
-            for col in ws.columns:
-                max_len = max(len(str(cell.value or "")) for cell in col)
-                col_letter = col[0].column_letter
-                ws.column_dimensions[col_letter].width = min(max_len + 4, 65)
-
-    return output.getvalue()
-
-
-def create_pdf_map_report(lat: float, lon: float, yield_val, density_val: float, zones_to_draw: list) -> bytes:
-    fig, ax = plt.subplots(figsize=(7, 7), dpi=150)
-    fig.patch.set_facecolor("#0b0e14")
-    ax.set_facecolor("#161b22")
-
-    max_r = max(z["radius_km"] for z in zones_to_draw) if zones_to_draw else 1.0
-
-    for z in zones_to_draw:
-        r_km = z["radius_km"]
-        circle = patches.Circle(
-            (0, 0),
-            radius=r_km,
-            edgecolor=z["color"],
-            facecolor=z["color"] if z["fill"] else "none",
-            alpha=z["fill_opacity"] if z["fill"] else 1.0,
-            linewidth=2.0 if not z["fill"] else 1.2,
-            label=f"{z['name']} — {r_km:.2f} км"
-        )
-        ax.add_patch(circle)
-
-    ax.plot(0, 0, marker="X", color="#FFFFFF", markersize=10, markeredgecolor="#000000", label="Епіцентр")
-
-    limit = max_r * 1.15
-    ax.set_xlim(-limit, limit)
-    ax.set_ylim(-limit, limit)
-    ax.set_aspect("equal")
-    ax.grid(True, linestyle="--", alpha=0.3, color="#94a3b8")
-    ax.tick_params(colors="#E0E0E0")
-    ax.set_xlabel("Відстань, км (Захід ↔ Схід)", color="#FFD700")
-    ax.set_ylabel("Відстань, км (Південь ↔ Північ)", color="#FFD700")
-    ax.set_title(
-        f"Схема зон ураження | Епіцентр: {lat:.4f}, {lon:.4f} | {yield_val}",
-        color="#FFD700", fontsize=11, pad=12
-    )
-    ax.legend(
-        loc="upper center",
-        bbox_to_anchor=(0.5, -0.12),
-        ncol=1,
-        fontsize=8,
-        facecolor="#0d1117",
-        labelcolor="white"
-    )
-
-    img_buf = io.BytesIO()
-    plt.savefig(img_buf, format="png", bbox_inches="tight", facecolor=fig.get_facecolor())
-    plt.close(fig)
-    img_buf.seek(0)
-
-    pdf = FPDF(orientation="P", unit="mm", format="A4")
-    pdf.add_page()
-    pdf.set_fill_color(11, 14, 20)
-    pdf.rect(0, 0, 210, 297, "F")
-
-    pdf.set_text_color(255, 215, 0)
-    pdf.set_font("Helvetica", "B", 14)
-    pdf.cell(0, 10, f"Nuclear Blast Map | Lat: {lat:.4f}, Lon: {lon:.4f}", ln=True, align="C")
-    pdf.set_font("Helvetica", "", 10)
-    pdf.set_text_color(224, 224, 224)
-    pdf.cell(0, 7, f"Yield: {yield_val} | Density: {density_val:.1f}k ppl/km2", ln=True, align="C")
-
-    pdf.image(img_buf, x=15, y=32, w=180)
-    return bytes(pdf.output())
-
 
 # --- БЛОК 2: ІНІЦІАЛІЗАЦІЯ СТАНУ (SESSION STATE) ---
 if "calculated" not in st.session_state:
@@ -575,16 +507,9 @@ with col_right:
 </div>"""
             st.markdown(html_radii, unsafe_allow_html=True)
 
-        # --- БЛОК 6: ТАБЛИЧНИЙ ПЕРЕГЛЯД ТА ЕКСПОРТ (PDF / EXCEL) ---
+        # --- БЛОК 6: ТАБЛИЧНЕ ПЕРЕГЛЯДАННЯ, ДРУК (PDF) ТА ЕКСПОРТ (CSV) ---
         st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
-        st.markdown('<div class="sec-header">Табличне представлення та експорт звіту</div>', unsafe_allow_html=True)
-
-        params_dict = {
-            "Потужність вибуху": yield_val,
-            "Широта (Lat)": f"{lat_val:.4f}",
-            "Довгота (Lon)": f"{lon_val:.4f}",
-            "Щільність населення (тис. осіб/кв. км)": density_val,
-        }
+        st.markdown('<div class="sec-header">Табличне представлення та збереження</div>', unsafe_allow_html=True)
 
         losses_rows = [
             ("Всього у зонах руйнування", int(round(pop_all_zones))),
@@ -608,33 +533,50 @@ with col_right:
         ]
 
         radii_rows = [
-            ("Зона значних руйнувань (44,8 кПа)", round(r_dest_sev, 2), round(s_dest_sev, 2)),
-            ("Зона помірних руйнувань (10,3 кПа)", round(r_dest_mod, 2), round(s_dest_mod, 2)),
-            ("Зона слабких руйнувань (3,45 кПа)", round(r_dest_lit, 2), round(s_dest_lit, 2)),
-            ("Травмування легке (20 кПа)", round(r_tr_lit, 2), round(s_tr_lit, 2)),
-            ("Травмування середнє (50 кПа)", round(r_tr_mod, 2), round(s_tr_mod, 2)),
-            ("Травмування важке (100 кПа)", round(r_tr_sev, 2), round(s_tr_sev, 2)),
-            ("Опіки шкіри (І-ІІІ ступенів)", round(r_b_1, 2), round(s_b_1, 2)),
-            ("Гостра променева хвороба (І-IV ступенів)", round(r_r_1, 2), round(s_r_1, 2)),
+            ("Зона значних руйнувань (44,8 кПа)", f"{r_dest_sev:.2f}", f"{s_dest_sev:.2f}"),
+            ("Зона помірних руйнувань (10,3 кПа)", f"{r_dest_mod:.2f}", f"{s_dest_mod:.2f}"),
+            ("Зона слабких руйнувань (3,45 кПа)", f"{r_dest_lit:.2f}", f"{s_dest_lit:.2f}"),
+            ("Травмування легке (20 кПа)", f"{r_tr_lit:.2f}", f"{s_tr_lit:.2f}"),
+            ("Травмування середнє (50 кПа)", f"{r_tr_mod:.2f}", f"{s_tr_mod:.2f}"),
+            ("Травмування важке (100 кПа)", f"{r_tr_sev:.2f}", f"{s_tr_sev:.2f}"),
+            ("Опіки шкіри (І-ІІІ ступенів)", f"{r_b_1:.2f}", f"{s_b_1:.2f}"),
+            ("Гостра променева хвороба (І-IV ступенів)", f"{r_r_1:.2f}", f"{s_r_1:.2f}"),
         ]
 
-        df_summary = pd.DataFrame(losses_rows, columns=["Показник", "Кількість (осіб)"])
-        st.dataframe(df_summary, use_container_width=True, hide_index=True)
+        csv_buf = io.StringIO()
+        writer = csv.writer(csv_buf, delimiter=";")
+        writer.writerow(["Параметр", "Значення"])
+        writer.writerow(["Потужність вибуху (Кт)", yield_val])
+        writer.writerow(["Широта (Lat)", f"{lat_val:.4f}"])
+        writer.writerow(["Довгота (Lon)", f"{lon_val:.4f}"])
+        writer.writerow(["Щільність населення (тис. осіб/кв. км)", f"{density_val:.1f}"])
+        writer.writerow([])
+        writer.writerow(["Показник втрат", "Кількість (осіб)"])
+        writer.writerows(losses_rows)
+        writer.writerow([])
+        writer.writerow(["Зона ураження", "Радіус (км)", "Площа (кв. км)"])
+        writer.writerows(radii_rows)
 
         dl_col1, dl_col2 = st.columns(2, gap="medium")
         with dl_col1:
-            st.download_button(
-                label="ЗБЕРЕГТИ КАРТУ (PDF)",
-                data=create_pdf_map_report(lat_val, lon_val, yield_val, density_val, zones_to_draw),
-                file_name=f"blast_map_{lat_val:.4f}_{lon_val:.4f}.pdf",
-                mime="application/pdf",
-                use_container_width=True
-            )
+            if st.button("ДРУК КАРТИ ТА ОБСТАНОВКИ (PDF)", use_container_width=True):
+                components.html(
+                    """
+                    <script>
+                        try {
+                            window.parent.print();
+                        } catch (e) {
+                            window.print();
+                        }
+                    </script>
+                    """,
+                    height=0,
+                )
         with dl_col2:
             st.download_button(
-                label="ЗБЕРЕГТИ РОЗРАХУНКИ (EXCEL)",
-                data=create_excel_report(params_dict, losses_rows, radii_rows),
-                file_name=f"blast_report_{lat_val:.4f}_{lon_val:.4f}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
+                label="ЗБЕРЕГТИ РОЗРАХУНКИ (CSV)",
+                data=csv_buf.getvalue().encode("utf-8-sig"),
+                file_name=f"cbrnu_blast_{lat_val:.4f}_{lon_val:.4f}.csv",
+                mime="text/csv",
+                use_container_width=True,
             )
