@@ -729,7 +729,7 @@ with col_right:
             (" - IV ступеня", int(round(has_rad_4))),
         ]
 
-       radii_rows = [
+        radii_rows = [
             ("Зона значних руйнувань (44,8 кПа)", f"{r_dest_sev:.2f}", f"{s_dest_sev:.2f}"),
             ("Зона помірних руйнувань (10,3 кПа)", f"{r_dest_mod:.2f}", f"{s_dest_mod:.2f}"),
             ("Зона слабких руйнувань (3,45 кПа)", f"{r_dest_lit:.2f}", f"{s_dest_lit:.2f}"),
@@ -739,3 +739,44 @@ with col_right:
             ("Опіки шкіри (І-ІІІ ступенів)", f"{r_b_1:.2f}", f"{s_b_1:.2f}"),
             ("Гостра променева хвороба (І-IV ступенів)", f"{r_r_1:.2f}", f"{s_r_1:.2f}"),
         ]
+
+        csv_buf = io.StringIO()
+        writer = csv.writer(csv_buf, delimiter=";")
+        writer.writerow(["Параметр", "Значення"])
+        writer.writerow(["Потужність вибуху (Кт)", yield_val])
+        writer.writerow(["Широта (Lat)", f"{cur_lat:.4f}"])
+        writer.writerow(["Довгота (Lon)", f"{cur_lon:.4f}"])
+        writer.writerow(["Щільність — зона значних руйнувань (тис./км²)", f"{density_sev:.1f}"])
+        writer.writerow(["Щільність — зона помірних руйнувань (тис./км²)", f"{density_mod:.1f}"])
+        writer.writerow(["Щільність — зона слабких руйнувань (тис./км²)", f"{density_lit:.1f}"])
+        writer.writerow(["Щільність — поза зоною слабких руйнувань (тис./км²)", f"{density_ext:.1f}"])
+        writer.writerow([])
+        writer.writerow(["Показник втрат", "Кількість (осіб)"])
+        writer.writerows(losses_rows)
+        writer.writerow([])
+        writer.writerow(["Зона ураження", "Радіус (км)", "Площа (кв. км)"])
+        writer.writerows(radii_rows)
+
+        st.markdown('<div class="export-buttons-marker"></div>', unsafe_allow_html=True)
+        dl_col1, dl_col2 = st.columns(2, gap="medium")
+        with dl_col1:
+            print_clicked = st.button("ДРУК КАРТИ (PDF)", key="btn_print_pdf", use_container_width=True)
+        with dl_col2:
+            st.download_button(
+                label="ЗБЕРЕГТИ РОЗРАХУНКИ (CSV)",
+                data=csv_buf.getvalue().encode("utf-8-sig"),
+                file_name=f"cbrnu_blast_{cur_lat:.4f}_{cur_lon:.4f}.csv",
+                mime="text/csv",
+                key="btn_export_csv",
+                use_container_width=True,
+            )
+
+        if print_clicked:
+            components.html(
+                """
+                <script>
+                    try { window.parent.print(); } catch (e) { window.print(); }
+                </script>
+                """,
+                height=0,
+            )
