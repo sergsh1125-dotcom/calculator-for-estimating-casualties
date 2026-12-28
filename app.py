@@ -283,6 +283,8 @@ def sync_coords_from_inputs():
     st.session_state.lat = float(st.session_state[f"lat_input_{v}"])
     st.session_state.lon = float(st.session_state[f"lon_input_{v}"])
     st.session_state.epicenter_set = True
+    if st.session_state.auto_recalc_on_click:
+        st.session_state.calculated = True
 
 # --- БЛОК 3: ЛІВА ПАНЕЛЬ (ВХІДНІ ДАНІ) ---
 col_left, col_right = st.columns([1.1, 2.0], gap="medium")
@@ -294,7 +296,7 @@ with col_left:
     yield_val = st.selectbox(
         "Потужність ядерного вибуху (Кт):",
         options=list(RADII_DATA.keys()),
-        index=2
+        index=min(2, max(0, len(RADII_DATA) - 1))
     )
 
     st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
@@ -375,27 +377,47 @@ if btn_clear:
     st.session_state.calculated = False
     st.session_state.epicenter_set = False
     st.session_state.last_click_key = None
+    st.session_state.coord_version += 1
     st.rerun()
 
 if btn_calc:
     st.session_state.epicenter_set = True
     st.session_state.calculated = True
+    st.rerun()
 
 # --- БЛОК 4: ПРАВА ПАНЕЛЬ (СТАБІЛЬНА ПІДКЛАДКА + КЛІК + ЗОНИ + ЛЕГЕНДА) ---
 with col_right:
     data = RADII_DATA[yield_val]
+    dest_data = data.get("destruction", {})
+    trauma_data = data.get("trauma", {})
+    burns_data = data.get("burns", {})
+    rad_data = data.get("radiation", {})
 
-    r_rad_max = data["radiation"]["degree_1"]
-    max_radius = max(
-        data["destruction"]["light"],
-        data["trauma"]["light"],
-        data["burns"]["degree_1"],
-        r_rad_max
-    )
+    r_dest_sev = float(dest_data.get("severe", 0.0))
+    r_dest_mod = float(dest_data.get("moderate", r_dest_sev))
+    r_dest_lit = float(dest_data.get("light", r_dest_mod))
+
+    r_tr_sev = float(trauma_data.get("severe", 0.0))
+    r_tr_mod = float(trauma_data.get("moderate", r_tr_sev))
+    r_tr_lit = float(trauma_data.get("light", r_tr_mod))
+
+    r_b_3 = float(burns_data.get("degree_3", 0.0))
+    r_b_2 = float(burns_data.get("degree_2", r_b_3))
+    r_b_1 = float(burns_data.get("degree_1", r_b_2))
+
+    r_r_4 = float(rad_data.get("degree_4", 0.0))
+    r_r_3 = float(rad_data.get("degree_3", r_r_4))
+    r_r_2 = float(rad_data.get("degree_2", r_r_3))
+    r_r_1 = float(rad_data.get("degree_1", r_r_2))
+
+    max_radius = max(r_dest_lit, r_tr_lit, r_b_1, r_r_1)
     max_area = math.pi * (max_radius ** 2)
 
+    cur_lat = float(st.session_state.lat)
+    cur_lon = float(st.session_state.lon)
+
     if st.session_state.epicenter_set:
-        top_bar_left = f"Епіцентр: {lat_val:.4f}, {lon_val:.4f} | А4 альбомний"
+        top_bar_left = f"Епіцентр: {cur_lat:.4f}, {cur_lon:.4f} | А4 альбомний"
         top_bar_right = f"Радіус: {max_radius:.2f} км | Площа: {max_area:.2f} км²"
     else:
         top_bar_left = "Епіцентр ядерного вибуху не обрано — клікніть на карті"
@@ -417,15 +439,15 @@ with col_right:
     )
 
     MAP_ZONE_STYLES = [
-        {"cat": "destruction", "sub": "severe",   "name": "Зона значних руйнувань (44.8 кПа)",                  "color": "#FF0000", "fill": True,  "fill_opacity": 0.40},
-        {"cat": "destruction", "sub": "moderate", "name": "Зона помірних руйнувань (10.3 кПа)",                 "color": "#FF8C00", "fill": True,  "fill_opacity": 0.35},
-        {"cat": "destruction", "sub": "light",    "name": "Зона слабких руйнувань (3.45 кПа)",                  "color": "#FFD700", "fill": True,  "fill_opacity": 0.25},
-        {"cat": "trauma",      "sub": "light",    "name": "Зона травмування (легкі, середні та важкі травми)",  "color": "#1E90FF", "fill": False, "fill_opacity": 0.00},
-        {"cat": "burns",       "sub": "degree_1", "name": "Зона опіків (опіки I-ІІІ ступенів)",                 "color": "#A52A2A", "fill": False, "fill_opacity": 0.00},
-        {"cat": "radiation",   "sub": "degree_1", "name": "Зона гострої променевої хвороби (ГПХ I-IV ступенів)", "color": "#FF69B4", "fill": False, "fill_opacity": 0.00},
+        {"radius_km": r_dest_sev, "name": "Зона значних руйнувань (44.8 кПа)",                  "color": "#FF0000", "fill": True,  "fill_opacity": 0.40},
+        {"radius_km": r_dest_mod, "name": "Зона помірних руйнувань (10.3 кПа)",                 "color": "#FF8C00", "fill": True,  "fill_opacity": 0.35},
+        {"radius_km": r_dest_lit, "name": "Зона слабких руйнувань (3.45 кПа)",                  "color": "#FFD700", "fill": True,  "fill_opacity": 0.25},
+        {"radius_km": r_tr_lit,   "name": "Зона травмування (легкі, середні та важкі травми)",  "color": "#1E90FF", "fill": False, "fill_opacity": 0.00},
+        {"radius_km": r_b_1,      "name": "Зона опіків (опіки I-ІІІ ступенів)",                 "color": "#A52A2A", "fill": False, "fill_opacity": 0.00},
+        {"radius_km": r_r_1,      "name": "Зона гострої променевої хвороби (ГПХ I-IV ступенів)", "color": "#FF69B4", "fill": False, "fill_opacity": 0.00},
     ]
 
-    m = folium.Map(location=[lat_val, lon_val], zoom_start=st.session_state.zoom, tiles=None)
+    m = folium.Map(location=[cur_lat, cur_lon], zoom_start=st.session_state.zoom, tiles=None)
     m.add_child(folium.LatLngPopup())
 
     if st.session_state.base_layer == "OpenStreetMap":
@@ -437,37 +459,25 @@ with col_right:
             name="Супутникова карта"
         ).add_to(m)
 
-    zones_to_draw = []
     if st.session_state.epicenter_set:
-        for style in MAP_ZONE_STYLES:
-            cat, sub = style["cat"], style["sub"]
-            if cat in data and sub in data[cat]:
-                r_km = data[cat][sub]
-                zones_to_draw.append({
-                    "name": style["name"],
-                    "radius_m": r_km * 1000,
-                    "radius_km": r_km,
-                    "color": style["color"],
-                    "fill": style["fill"],
-                    "fill_opacity": style["fill_opacity"]
-                })
-
-        zones_to_draw.sort(key=lambda x: x["radius_m"], reverse=True)
+        zones_to_draw = [z for z in MAP_ZONE_STYLES if z["radius_km"] > 0.0]
+        zones_to_draw.sort(key=lambda x: x["radius_km"], reverse=True)
 
         for zone in zones_to_draw:
             folium.Circle(
-                location=[lat_val, lon_val],
-                radius=zone["radius_m"],
+                location=[cur_lat, cur_lon],
+                radius=zone["radius_km"] * 1000.0,
                 color=zone["color"],
                 fill=zone["fill"],
                 fill_color=zone["color"],
                 fill_opacity=zone["fill_opacity"],
-                weight=2.0 if not zone["fill"] else 1.5
+                weight=2.5 if not zone["fill"] else 1.5,
+                tooltip=f"{zone['name']} — {zone['radius_km']:.2f} км"
             ).add_to(m)
 
         folium.Marker(
-            [lat_val, lon_val],
-            popup=f"<b>Епіцентр вибуху</b><br>{lat_val:.4f}, {lon_val:.4f}",
+            [cur_lat, cur_lon],
+            popup=f"<b>Епіцентр вибуху</b><br>{cur_lat:.4f}, {cur_lon:.4f}",
             icon=folium.Icon(color="black", icon="warning-sign")
         ).add_to(m)
 
@@ -482,12 +492,12 @@ with col_right:
     )
 
     legend_entries = [
-        ("Зона значних руйнувань (44,8 кПа)", "#FF0000", True, f"{data['destruction']['severe']:.2f} км"),
-        ("Зона помірних руйнувань (10,3 кПа)", "#FF8C00", True, f"{data['destruction']['moderate']:.2f} км"),
-        ("Зона слабких руйнувань (3,45 кПа)", "#FFD700", True, f"{data['destruction']['light']:.2f} км"),
-        ("Зона травмування (легке, Р=20 кПа)", "#1E90FF", False, f"{data['trauma']['light']:.2f} км"),
-        ("Зона опіків шкіри (I–III ст.)", "#A52A2A", False, f"{data['burns']['degree_1']:.2f} км"),
-        ("Зона ГПХ (I–IV ст.)", "#FF69B4", False, f"{data['radiation']['degree_1']:.2f} км"),
+        ("Зона значних руйнувань (44,8 кПа)", "#FF0000", True, f"{r_dest_sev:.2f} км"),
+        ("Зона помірних руйнувань (10,3 кПа)", "#FF8C00", True, f"{r_dest_mod:.2f} км"),
+        ("Зона слабких руйнувань (3,45 кПа)", "#FFD700", True, f"{r_dest_lit:.2f} км"),
+        ("Зона травмування (легке, Р=20 кПа)", "#1E90FF", False, f"{r_tr_lit:.2f} км"),
+        ("Зона опіків шкіри (I–III ст.)", "#A52A2A", False, f"{r_b_1:.2f} км"),
+        ("Зона ГПХ (I–IV ст.)", "#FF69B4", False, f"{r_r_1:.2f} км"),
     ]
 
     legend_items_html = []
@@ -520,3 +530,207 @@ with col_right:
             new_lat = round(float(clicked["lat"]), 4)
             new_lon = round(float(clicked["lng"]), 4)
             click_key = f"{new_lat:.4f},{new_lon:.4f}"
+
+            coord_changed = (
+                abs(new_lat - st.session_state.lat) > 1e-6
+                or abs(new_lon - st.session_state.lon) > 1e-6
+            )
+            should_update = (
+                (not st.session_state.epicenter_set and click_key != st.session_state.last_click_key)
+                or (click_key != st.session_state.last_click_key and coord_changed)
+            )
+
+            if should_update:
+                st.session_state.last_click_key = click_key
+                st.session_state.lat = new_lat
+                st.session_state.lon = new_lon
+                st.session_state.epicenter_set = True
+                st.session_state.coord_version += 1
+                if st.session_state.auto_recalc_on_click:
+                    st.session_state.calculated = True
+                st.rerun()
+
+    # --- БЛОК 5: РОЗРАХУНОК ТА ВИВІД РЕЗУЛЬТАТІВ ---
+    if st.session_state.calculated and st.session_state.epicenter_set:
+        p_sev = density_sev * 1000.0
+        p_mod = density_mod * 1000.0
+        p_lit = density_lit * 1000.0
+        p_ext = density_ext * 1000.0
+
+        s_dest_sev = math.pi * (r_dest_sev ** 2)
+        s_dest_mod = math.pi * max(0.0, (r_dest_mod ** 2) - (r_dest_sev ** 2))
+        s_dest_lit = math.pi * max(0.0, (r_dest_lit ** 2) - (r_dest_mod ** 2))
+
+        s_tr_sev = math.pi * (r_tr_sev ** 2)
+        s_tr_mod = math.pi * max(0.0, (r_tr_mod ** 2) - (r_tr_sev ** 2))
+        s_tr_lit = math.pi * max(0.0, (r_tr_lit ** 2) - (r_tr_mod ** 2))
+
+        s_b_1 = math.pi * (r_b_1 ** 2)
+        s_r_1 = math.pi * (r_r_1 ** 2)
+
+        def pop_in_circle(r_target: float) -> float:
+            if r_target <= 0.0:
+                return 0.0
+
+            r_in_sev = min(r_target, r_dest_sev)
+            pop = math.pi * (r_in_sev ** 2) * p_sev
+
+            if r_target > r_dest_sev and r_dest_mod > r_dest_sev:
+                r_in_mod = min(r_target, r_dest_mod)
+                area_mod = math.pi * max(0.0, (r_in_mod ** 2) - (r_dest_sev ** 2))
+                pop += area_mod * p_mod
+
+            if r_target > r_dest_mod and r_dest_lit > r_dest_mod:
+                r_in_lit = min(r_target, r_dest_lit)
+                area_lit = math.pi * max(0.0, (r_in_lit ** 2) - (r_dest_mod ** 2))
+                pop += area_lit * p_lit
+
+            if r_target > r_dest_lit:
+                area_ext = math.pi * max(0.0, (r_target ** 2) - (r_dest_lit ** 2))
+                pop += area_ext * p_ext
+
+            return pop
+
+        def pop_in_ring(r_inner: float, r_outer: float) -> float:
+            if r_outer <= r_inner:
+                return 0.0
+            return max(0.0, pop_in_circle(r_outer) - pop_in_circle(r_inner))
+
+        pop_dest_sev = pop_in_circle(r_dest_sev)
+        pop_dest_mod = pop_in_ring(r_dest_sev, r_dest_mod)
+        pop_dest_lit = pop_in_ring(r_dest_mod, r_dest_lit)
+        pop_dest_total = pop_dest_sev + pop_dest_mod + pop_dest_lit
+
+        has_trauma_sev = pop_in_circle(r_tr_sev)
+        has_trauma_mod = pop_in_ring(r_tr_sev, r_tr_mod)
+        has_trauma_lit = pop_in_ring(r_tr_mod, r_tr_lit)
+        has_trauma_total = has_trauma_sev + has_trauma_mod + has_trauma_lit
+
+        has_burns_3 = pop_in_circle(r_b_3)
+        has_burns_2 = pop_in_ring(r_b_3, r_b_2)
+        has_burns_1 = pop_in_ring(r_b_2, r_b_1)
+        has_burns_total = pop_in_circle(r_b_1)
+
+        has_rad_4 = pop_in_circle(r_r_4)
+        has_rad_3 = pop_in_ring(r_r_4, r_r_3)
+        has_rad_2 = pop_in_ring(r_r_3, r_r_2)
+        has_rad_1 = pop_in_ring(r_r_2, r_r_1)
+        has_rad_total = pop_in_circle(r_r_1)
+
+        all_radii = sorted(list(set([
+            0.0, r_dest_sev, r_dest_mod, r_dest_lit,
+            r_tr_sev, r_tr_mod, r_tr_lit,
+            r_b_3, r_b_2, r_b_1,
+            r_r_4, r_r_3, r_r_2, r_r_1
+        ])))
+
+        pop_all_zones = 0.0
+        total_casualties = 0.0
+
+        for i in range(len(all_radii) - 1):
+            r_in, r_out = all_radii[i], all_radii[i + 1]
+            r_mid = (r_in + r_out) / 2.0
+            ring_pop = pop_in_ring(r_in, r_out)
+
+            in_any_dest = r_mid <= r_dest_lit
+            has_tr = r_mid <= r_tr_lit
+            has_b = r_mid <= r_b_1
+            has_r = r_mid <= r_r_1
+
+            if in_any_dest or has_tr or has_b or has_r:
+                pop_all_zones += ring_pop
+            if has_tr or has_b or has_r:
+                total_casualties += ring_pop
+
+        def fmt_int(val: float) -> str:
+            return f"{int(round(val)):,}".replace(",", " ")
+
+        def fmt_float(val: float) -> str:
+            return f"{val:.2f}".replace(".", ",")
+
+        res_col1, res_col2 = st.columns(2, gap="medium")
+
+        with res_col1:
+            html_losses = f"""<div class="results-card">
+<div class="res-main-title">РОЗРАХУНКОВІ ДАНІ ВТРАТ НАСЕЛЕННЯ</div>
+<div class="res-section-title">1. Кількість людей, які опинилися у зонах ураження:</div>
+<div class="res-cat-1">• ВСЬОГО (з урахуванням зон руйнування, опіків і ГПХ): <span class="val-white">{fmt_int(pop_all_zones)} осіб</span></div>
+<div class="res-cat-1">• У зонах руйнування (разом): <span class="val-white">{fmt_int(pop_dest_total)} осіб</span></div>
+<div class="res-cat-2 color-sev">- зона значних руйнувань: <span class="val-white">{fmt_int(pop_dest_sev)} осіб</span></div>
+<div class="res-cat-2 color-mod">- зона помірних руйнувань: <span class="val-white">{fmt_int(pop_dest_mod)} осіб</span></div>
+<div class="res-cat-2 color-lit">- зона слабких руйнувань: <span class="val-white">{fmt_int(pop_dest_lit)} осіб</span></div>
+
+<div class="res-section-title">2. Кількість постраждалих (за накладанням на зони руйнування):</div>
+<div class="res-cat-1">• ВСЬОГО: <span class="val-white">{fmt_int(total_casualties)} осіб</span></div>
+<div class="res-cat-1">• У ТОМУ ЧИСЛІ:</div>
+<div class="res-cat-2 color-tr">- з травмами (разом легкі, середні та важкі): <span class="val-white">{fmt_int(has_trauma_total)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 40px; color: #E0E0E0;">у тому числі:</div>
+<div class="res-cat-2" style="margin-left: 56px;">- легкого ступеню — <span class="val-white">{fmt_int(has_trauma_lit)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 56px;">- середнього ступеню — <span class="val-white">{fmt_int(has_trauma_mod)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 56px;">- важкого ступеню — <span class="val-white">{fmt_int(has_trauma_sev)} осіб</span></div>
+
+<div class="res-cat-2 color-b">- з опіками шкіри без захисту (всіх ступенів разом): <span class="val-white">{fmt_int(has_burns_total)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 40px; color: #E0E0E0;">у тому числі:</div>
+<div class="res-cat-2" style="margin-left: 56px;">- І ступеня — <span class="val-white">{fmt_int(has_burns_1)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 56px;">- ІІ ступеня — <span class="val-white">{fmt_int(has_burns_2)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 56px;">- ІІІ ступеня — <span class="val-white">{fmt_int(has_burns_3)} осіб</span></div>
+
+<div class="res-cat-2 color-r">- з гострою променевою хворобою (всіх ступенів разом): <span class="val-white">{fmt_int(has_rad_total)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 40px; color: #E0E0E0;">у тому числі:</div>
+<div class="res-cat-2" style="margin-left: 56px;">- І ступеня — <span class="val-white">{fmt_int(has_rad_1)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 56px;">- ІІ ступеня — <span class="val-white">{fmt_int(has_rad_2)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 56px;">- ІІІ ступеня — <span class="val-white">{fmt_int(has_rad_3)} осіб</span></div>
+<div class="res-cat-2" style="margin-left: 56px;">- IV ступеня — <span class="val-white">{fmt_int(has_rad_4)} осіб</span></div>
+</div>"""
+            st.markdown(html_losses, unsafe_allow_html=True)
+
+        with res_col2:
+            html_radii = f"""<div class="results-card">
+<div class="res-main-title">РАДІУСИ ТА ПЛОЩА ЗОН УРАЖЕННЯ ЯДЕРНОГО ВИБУХУ</div>
+<div class="res-section-title">Радіуси та площа зон руйнувань:</div>
+<div class="res-cat-1 color-sev">• R зони значних руйнувань (Р=44,8 кПа) (коло червоного кольору) — <span class="val-white">{fmt_float(r_dest_sev)} км</span> (площа — <span class="val-white">{fmt_float(s_dest_sev)} кв.км</span>)</div>
+<div class="res-cat-1 color-mod">• R зони помірних руйнувань (Р=10,3 кПа) (кільце помаранчевого кольору) — <span class="val-white">{fmt_float(r_dest_mod)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_dest_mod)} кв.км</span>)</div>
+<div class="res-cat-1 color-lit">• R зони слабких руйнувань (Р=3,45 кПа) (кільце жовтого кольору) — <span class="val-white">{fmt_float(r_dest_lit)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_dest_lit)} кв.км</span>)</div>
+
+<div class="res-section-title">Радіуси та площа зони травмування від дії ударної хвилі та надмірного тиску (коло з окружністю синього кольору - вся зона травмування):</div>
+<div class="res-cat-1 color-tr">• R зони травмування (легке) (Р=20 кПа) — <span class="val-white">{fmt_float(r_tr_lit)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_tr_lit)} кв.км</span>)</div>
+<div class="res-cat-1 color-tr">• R зони травмування (середнє) (Р=50 кПа) — <span class="val-white">{fmt_float(r_tr_mod)} км</span> (площа кільця — <span class="val-white">{fmt_float(s_tr_mod)} кв.км</span>)</div>
+<div class="res-cat-1 color-tr">• R зони травмування (важке) (Р=100 кПа) — <span class="val-white">{fmt_float(r_tr_sev)} км</span> (площа кола — <span class="val-white">{fmt_float(s_tr_sev)} кв.км</span>)</div>
+
+<div class="res-section-title">Радіуси та площа зон ураження від світлового та іонізуючого випромінювання:</div>
+<div class="res-cat-1 color-b">• R зони опіків шкіри без захисту (I-ІІІ ступенів) (коло з окружністю коричневого кольору) — <span class="val-white">{fmt_float(r_b_1)} км</span> (площа — <span class="val-white">{fmt_float(s_b_1)} кв.км</span>)</div>
+<div class="res-cat-1 color-r">• R зони гострої променевої хвороби (І-ІV ступенів) (коло з окружністю рожевого кольору) — <span class="val-white">{fmt_float(r_r_1)} км</span> (площа — <span class="val-white">{fmt_float(s_r_1)} кв.км</span>)</div>
+</div>"""
+            st.markdown(html_radii, unsafe_allow_html=True)
+
+        # --- БЛОК 6: ДРУК КАРТИ (PDF) ТА ЕКСПОРТ РОЗРАХУНКІВ (CSV) ---
+        st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
+        st.markdown('<div class="sec-header">Збереження карти та розрахунків</div>', unsafe_allow_html=True)
+
+        losses_rows = [
+            ("Всього у зонах ураження", int(round(pop_all_zones))),
+            ("У зонах руйнування (разом)", int(round(pop_dest_total))),
+            ("Зона значних руйнувань", int(round(pop_dest_sev))),
+            ("Зона помірних руйнувань", int(round(pop_dest_mod))),
+            ("Зона слабких руйнувань", int(round(pop_dest_lit))),
+            ("Всього постраждалих", int(round(total_casualties))),
+            ("З травмами (всього)", int(round(has_trauma_total))),
+            (" - легкого ступеню", int(round(has_trauma_lit))),
+            (" - середнього ступеню", int(round(has_trauma_mod))),
+            (" - важкого ступеню", int(round(has_trauma_sev))),
+            ("З опіками шкіри (всього)", int(round(has_burns_total))),
+            (" - І ступеня", int(round(has_burns_1))),
+            (" - ІІ ступеня", int(round(has_burns_2))),
+            (" - ІІІ ступеня", int(round(has_burns_3))),
+            ("З гострою променевою хворобою (всього)", int(round(has_rad_total))),
+            (" - І ступеня", int(round(has_rad_1))),
+            (" - ІІ ступеня", int(round(has_rad_2))),
+            (" - ІІІ ступеня", int(round(has_rad_3))),
+            (" - IV ступеня", int(round(has_rad_4))),
+        ]
+
+        radii_rows = [
+            ("Зона значних руйнувань (44,8 кПа)", f"{r_dest_sev:.2f}", f"{s_dest_sev:.2f}"),
+            ("Зона помірних руйнувань (10,3 кПа)", f"{r_dest_mod:.2f}", f"{s_dest_mod:.2f}"),
+            ("Зона слабких руйнувань (3,45 кПа)", f"{r_dest_lit:.2f}", f"{s_dest_lit:.2f}"),
+            ("Травмування легке (20 кПа)",
