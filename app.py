@@ -206,12 +206,33 @@ with col_left:
 
     st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
 
-    st.markdown('<div class="sec-header">Населення</div>', unsafe_allow_html=True)
-    density_val = st.number_input(
-        "Щільність населення в зонах руйнування (тис. осіб/кв. км):",
-        min_value=0.1,
+    st.markdown('<div class="sec-header">Щільність населення по зонах руйнування (тис. осіб/кв. км)</div>', unsafe_allow_html=True)
+    density_sev = st.number_input(
+        "Зона значних руйнувань (44,8 кПа):",
+        min_value=0.0,
         max_value=100.0,
         value=4.0,
+        step=0.1
+    )
+    density_mod = st.number_input(
+        "Зона помірних руйнувань (10,3 кПа):",
+        min_value=0.0,
+        max_value=100.0,
+        value=4.0,
+        step=0.1
+    )
+    density_lit = st.number_input(
+        "Зона слабких руйнувань (3,45 кПа):",
+        min_value=0.0,
+        max_value=100.0,
+        value=4.0,
+        step=0.1
+    )
+    density_ext = st.number_input(
+        "Поза зоною слабких руйнувань (за потреби):",
+        min_value=0.0,
+        max_value=100.0,
+        value=0.1,
         step=0.1
     )
 
@@ -362,7 +383,10 @@ with col_right:
 
     # --- БЛОК 5: РОЗРАХУНОК ТА ВИВІД РЕЗУЛЬТАТІВ ---
     if st.session_state.calculated and st.session_state.epicenter_set:
-        density_ppl = density_val * 1000
+        p_sev = density_sev * 1000.0
+        p_mod = density_mod * 1000.0
+        p_lit = density_lit * 1000.0
+        p_ext = density_ext * 1000.0
 
         r_dest_sev = data["destruction"]["severe"]
         r_dest_mod = data["destruction"]["moderate"]
@@ -382,7 +406,6 @@ with col_right:
         s_tr_sev = math.pi * (r_tr_sev ** 2)
         s_tr_mod = math.pi * max(0.0, (r_tr_mod ** 2) - (r_tr_sev ** 2))
         s_tr_lit = math.pi * max(0.0, (r_tr_lit ** 2) - (r_tr_mod ** 2))
-        s_tr_total = s_tr_sev + s_tr_mod + s_tr_lit
 
         s_b_3 = math.pi * (r_b_3 ** 2)
         s_b_2 = math.pi * max(0.0, (r_b_2 ** 2) - (r_b_3 ** 2))
@@ -395,22 +418,64 @@ with col_right:
         s_r_1_ring = math.pi * max(0.0, (r_r_1 ** 2) - (r_r_2 ** 2))
         s_r_1 = math.pi * (r_r_1 ** 2)
 
-        has_trauma_sev = s_tr_sev * density_ppl
-        has_trauma_mod = s_tr_mod * density_ppl
-        has_trauma_lit = s_tr_lit * density_ppl
-        has_trauma_total = s_tr_total * density_ppl
+        def pop_in_circle(r_target: float) -> float:
+            if r_target <= 0.0:
+                return 0.0
 
-        has_burns_3 = s_b_3 * density_ppl
-        has_burns_2 = s_b_2 * density_ppl
-        has_burns_1 = s_b_1_ring * density_ppl
-        has_burns_total = s_b_1 * density_ppl
+            # 1. Коло зони значних руйнувань
+            r_in_sev = min(r_target, r_dest_sev)
+            pop = math.pi * (r_in_sev ** 2) * p_sev
 
-        has_rad_4 = s_r_4 * density_ppl
-        has_rad_3 = s_r_3 * density_ppl
-        has_rad_2 = s_r_2 * density_ppl
-        has_rad_1 = s_r_1_ring * density_ppl
-        has_rad_total = s_r_1 * density_ppl
+            # 2. Кільце зони помірних руйнувань
+            if r_target > r_dest_sev and r_dest_mod > r_dest_sev:
+                r_in_mod = min(r_target, r_dest_mod)
+                area_mod = math.pi * max(0.0, (r_in_mod ** 2) - (r_dest_sev ** 2))
+                pop += area_mod * p_mod
 
+            # 3. Кільце зони слабких руйнувань
+            if r_target > r_dest_mod and r_dest_lit > r_dest_mod:
+                r_in_lit = min(r_target, r_dest_lit)
+                area_lit = math.pi * max(0.0, (r_in_lit ** 2) - (r_dest_mod ** 2))
+                pop += area_lit * p_lit
+
+            # 4. Частина поза зоною слабких руйнувань
+            if r_target > r_dest_lit:
+                area_ext = math.pi * max(0.0, (r_target ** 2) - (r_dest_lit ** 2))
+                pop += area_ext * p_ext
+
+            return pop
+
+        def pop_in_ring(r_inner: float, r_outer: float) -> float:
+            if r_outer <= r_inner:
+                return 0.0
+            return max(0.0, pop_in_circle(r_outer) - pop_in_circle(r_inner))
+
+        # Населення у зонах руйнування
+        pop_dest_sev = pop_in_circle(r_dest_sev)
+        pop_dest_mod = pop_in_ring(r_dest_sev, r_dest_mod)
+        pop_dest_lit = pop_in_ring(r_dest_mod, r_dest_lit)
+        pop_dest_total = pop_dest_sev + pop_dest_mod + pop_dest_lit
+
+        # Травми (як частка від населення у відповідних кільцях зон руйнування)
+        has_trauma_sev = pop_in_circle(r_tr_sev)
+        has_trauma_mod = pop_in_ring(r_tr_sev, r_tr_mod)
+        has_trauma_lit = pop_in_ring(r_tr_mod, r_tr_lit)
+        has_trauma_total = has_trauma_sev + has_trauma_mod + has_trauma_lit
+
+        # Опіки шкіри (як частка від населення у відповідних кільцях зон руйнування)
+        has_burns_3 = pop_in_circle(r_b_3)
+        has_burns_2 = pop_in_ring(r_b_3, r_b_2)
+        has_burns_1 = pop_in_ring(r_b_2, r_b_1)
+        has_burns_total = pop_in_circle(r_b_1)
+
+        # Гостра променева хвороба (як частка від населення у відповідних кільцях зон руйнування)
+        has_rad_4 = pop_in_circle(r_r_4)
+        has_rad_3 = pop_in_ring(r_r_4, r_r_3)
+        has_rad_2 = pop_in_ring(r_r_3, r_r_2)
+        has_rad_1 = pop_in_ring(r_r_2, r_r_1)
+        has_rad_total = pop_in_circle(r_r_1)
+
+        # Сумарне населення в усіх зонах ураження та постраждалі (покільцево без подвійного обліку)
         all_radii = sorted(list(set([
             0.0, r_dest_sev, r_dest_mod, r_dest_lit,
             r_tr_sev, r_tr_mod, r_tr_lit,
@@ -419,39 +484,22 @@ with col_right:
         ])))
 
         pop_all_zones = 0.0
-        pop_dest_sev = 0.0
-        pop_dest_mod = 0.0
-        pop_dest_lit = 0.0
         total_casualties = 0.0
 
         for i in range(len(all_radii) - 1):
             r_in, r_out = all_radii[i], all_radii[i + 1]
             r_mid = (r_in + r_out) / 2.0
+            ring_pop = pop_in_ring(r_in, r_out)
 
-            area = math.pi * (r_out ** 2 - r_in ** 2)
-            pop = area * density_ppl
-
-            in_dest_sev = r_mid <= r_dest_sev
-            in_dest_mod = (r_mid <= r_dest_mod) and not in_dest_sev
-            in_dest_lit = (r_mid <= r_dest_lit) and not (in_dest_sev or in_dest_mod)
             in_any_dest = r_mid <= r_dest_lit
-
             has_tr = r_mid <= r_tr_lit
             has_b = r_mid <= r_b_1
             has_r = r_mid <= r_r_1
 
             if in_any_dest or has_tr or has_b or has_r:
-                pop_all_zones += pop
-
-            if in_dest_sev:
-                pop_dest_sev += pop
-            elif in_dest_mod:
-                pop_dest_mod += pop
-            elif in_dest_lit:
-                pop_dest_lit += pop
-
+                pop_all_zones += ring_pop
             if has_tr or has_b or has_r:
-                total_casualties += pop
+                total_casualties += ring_pop
 
         def fmt_int(val: float) -> str:
             return f"{int(round(val)):,}".replace(",", " ")
@@ -464,14 +512,14 @@ with col_right:
         with res_col1:
             html_losses = f"""<div class="results-card">
 <div class="res-main-title">РОЗРАХУНКОВІ ДАНІ ВТРАТ НАСЕЛЕННЯ</div>
-<div class="res-section-title">1. Кількість людей, які опинилися у зонах руйнування:</div>
-<div class="res-cat-1">• ВСЬОГО: <span class="val-white">{fmt_int(pop_all_zones)} осіб</span></div>
-<div class="res-cat-1">• У ТОМУ ЧИСЛІ:</div>
+<div class="res-section-title">1. Кількість людей, які опинилися у зонах ураження:</div>
+<div class="res-cat-1">• ВСЬОГО (з урахуванням зон руйнування, опіків і ГПХ): <span class="val-white">{fmt_int(pop_all_zones)} осіб</span></div>
+<div class="res-cat-1">• У зонах руйнування (разом): <span class="val-white">{fmt_int(pop_dest_total)} осіб</span></div>
 <div class="res-cat-2 color-sev">- зона значних руйнувань: <span class="val-white">{fmt_int(pop_dest_sev)} осіб</span></div>
 <div class="res-cat-2 color-mod">- зона помірних руйнувань: <span class="val-white">{fmt_int(pop_dest_mod)} осіб</span></div>
 <div class="res-cat-2 color-lit">- зона слабких руйнувань: <span class="val-white">{fmt_int(pop_dest_lit)} осіб</span></div>
 
-<div class="res-section-title">2. Кількість постраждалих:</div>
+<div class="res-section-title">2. Кількість постраждалих (за накладанням на зони руйнування):</div>
 <div class="res-cat-1">• ВСЬОГО: <span class="val-white">{fmt_int(total_casualties)} осіб</span></div>
 <div class="res-cat-1">• У ТОМУ ЧИСЛІ:</div>
 <div class="res-cat-2 color-tr">- з травмами (разом легкі, середні та важкі): <span class="val-white">{fmt_int(has_trauma_total)} осіб</span></div>
@@ -519,7 +567,8 @@ with col_right:
         st.markdown('<div class="sec-header">Збереження карти та розрахунків</div>', unsafe_allow_html=True)
 
         losses_rows = [
-            ("Всього у зонах руйнування", int(round(pop_all_zones))),
+            ("Всього у зонах ураження", int(round(pop_all_zones))),
+            ("У зонах руйнування (разом)", int(round(pop_dest_total))),
             ("Зона значних руйнувань", int(round(pop_dest_sev))),
             ("Зона помірних руйнувань", int(round(pop_dest_mod))),
             ("Зона слабких руйнувань", int(round(pop_dest_lit))),
@@ -541,49 +590,4 @@ with col_right:
 
         radii_rows = [
             ("Зона значних руйнувань (44,8 кПа)", f"{r_dest_sev:.2f}", f"{s_dest_sev:.2f}"),
-            ("Зона помірних руйнувань (10,3 кПа)", f"{r_dest_mod:.2f}", f"{s_dest_mod:.2f}"),
-            ("Зона слабких руйнувань (3,45 кПа)", f"{r_dest_lit:.2f}", f"{s_dest_lit:.2f}"),
-            ("Травмування легке (20 кПа)", f"{r_tr_lit:.2f}", f"{s_tr_lit:.2f}"),
-            ("Травмування середнє (50 кПа)", f"{r_tr_mod:.2f}", f"{s_tr_mod:.2f}"),
-            ("Травмування важке (100 кПа)", f"{r_tr_sev:.2f}", f"{s_tr_sev:.2f}"),
-            ("Опіки шкіри (І-ІІІ ступенів)", f"{r_b_1:.2f}", f"{s_b_1:.2f}"),
-            ("Гостра променева хвороба (І-IV ступенів)", f"{r_r_1:.2f}", f"{s_r_1:.2f}"),
-        ]
-
-        csv_buf = io.StringIO()
-        writer = csv.writer(csv_buf, delimiter=";")
-        writer.writerow(["Параметр", "Значення"])
-        writer.writerow(["Потужність вибуху (Кт)", yield_val])
-        writer.writerow(["Широта (Lat)", f"{lat_val:.4f}"])
-        writer.writerow(["Довгота (Lon)", f"{lon_val:.4f}"])
-        writer.writerow(["Щільність населення (тис. осіб/кв. км)", f"{density_val:.1f}"])
-        writer.writerow([])
-        writer.writerow(["Показник втрат", "Кількість (осіб)"])
-        writer.writerows(losses_rows)
-        writer.writerow([])
-        writer.writerow(["Зона ураження", "Радіус (км)", "Площа (кв. км)"])
-        writer.writerows(radii_rows)
-
-        dl_col1, dl_col2 = st.columns(2, gap="medium")
-        with dl_col1:
-            if st.button("ДРУК КАРТИ (PDF)", use_container_width=True):
-                components.html(
-                    """
-                    <script>
-                        try {
-                            window.parent.print();
-                        } catch (e) {
-                            window.print();
-                        }
-                    </script>
-                    """,
-                    height=0,
-                )
-        with dl_col2:
-            st.download_button(
-                label="ЗБЕРЕГТИ РОЗРАХУНКИ (CSV)",
-                data=csv_buf.getvalue().encode("utf-8-sig"),
-                file_name=f"cbrnu_blast_{lat_val:.4f}_{lon_val:.4f}.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
+            ("Зона помірних руйнувань (10,3 кПа)", f"{r_dest_mod:.2f}", f"{s_dest_mod
