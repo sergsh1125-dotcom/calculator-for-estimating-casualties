@@ -57,7 +57,6 @@ st.markdown("""
         border-radius: 4px;
         margin-top: 15px;
         line-height: 1.6;
-        height: 100%;
     }
     .res-main-title {
         color: #FFD700;
@@ -84,7 +83,9 @@ st.markdown("""
     .color-tr  { color: #1E90FF !important; font-weight: bold; }
     .color-b   { color: #A52A2A !important; font-weight: bold; }
     .color-r   { color: #FF69B4 !important; font-weight: bold; }
-    div.stButton > button:first-child {
+
+    .action-buttons-marker { display: none; }
+    .action-buttons-marker + div[data-testid="stHorizontalBlock"] button {
         width: 100%;
         font-weight: bold;
         text-transform: uppercase;
@@ -92,19 +93,38 @@ st.markdown("""
         border-radius: 3px;
         border: none;
     }
-    div[data-testid="stHorizontalBlock"] > div:nth-child(1) button {
+    .action-buttons-marker + div[data-testid="stHorizontalBlock"] > div:nth-child(1) button {
         background-color: #FFD700 !important;
         color: #000000 !important;
     }
-    div[data-testid="stHorizontalBlock"] > div:nth-child(2) button {
+    .action-buttons-marker + div[data-testid="stHorizontalBlock"] > div:nth-child(2) button {
         background-color: #8B0000 !important;
         color: #FFFFFF !important;
+    }
+
+    .export-buttons-marker { display: none; }
+    .export-buttons-marker + div[data-testid="stHorizontalBlock"] button {
+        width: 100%;
+        font-weight: bold;
+        text-transform: uppercase;
+        height: 42px;
+        border-radius: 3px;
+        border: 1px solid #FFD700;
+        background-color: #161b22 !important;
+        color: #FFD700 !important;
+    }
+
+    @page {
+        size: A4 landscape;
+        margin: 10mm;
     }
 
     @media print {
         [data-testid="stSidebar"],
         [data-testid="stHeader"],
         [data-testid="stToolbar"],
+        [data-testid="stDecoration"],
+        [data-testid="stStatusWidget"],
         [data-testid="stHorizontalBlock"] > div:nth-child(1),
         .stRadio,
         .stCheckbox,
@@ -116,15 +136,37 @@ st.markdown("""
         iframe[title="streamlit.components.v1.html"] {
             display: none !important;
         }
+
+        html, body, .stApp, [data-testid="stMain"], .block-container {
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background-color: #ffffff !important;
+            color: #000000 !important;
+        }
+
         [data-testid="stHorizontalBlock"] > div:nth-child(2) {
             width: 100% !important;
             flex: 1 1 100% !important;
         }
-        .stApp {
+
+        .map-top-bar {
             background-color: #ffffff !important;
             color: #000000 !important;
+            border: 1.5px solid #000000 !important;
+            margin-bottom: 6px !important;
+            break-inside: avoid;
+            page-break-inside: avoid;
         }
-        .map-top-bar {
+
+        [data-testid="stCustomComponentV1"],
+        iframe[title="streamlit_folium.st_folium"] {
+            width: 100% !important;
+            height: 175mm !important;
+            min-height: 175mm !important;
+            max-height: 175mm !important;
+            border: 1px solid #000000 !important;
             break-inside: avoid;
             page-break-inside: avoid;
         }
@@ -238,11 +280,12 @@ with col_left:
 
     st.markdown('<div class="yellow-divider"></div>', unsafe_allow_html=True)
 
+    st.markdown('<div class="action-buttons-marker"></div>', unsafe_allow_html=True)
     btn_col1, btn_col2 = st.columns(2)
     with btn_col1:
-        btn_calc = st.button("РОЗРАХУВАТИ")
+        btn_calc = st.button("РОЗРАХУВАТИ", key="btn_calc_main")
     with btn_col2:
-        btn_clear = st.button("ОЧИСТИТИ")
+        btn_clear = st.button("ОЧИСТИТИ", key="btn_clear_main")
 
 if btn_clear:
     st.session_state.calculated = False
@@ -268,7 +311,7 @@ with col_right:
     max_area = math.pi * (max_radius ** 2)
 
     if st.session_state.epicenter_set:
-        top_bar_left = f"Епіцентр: {lat_val:.4f}, {lon_val:.4f}"
+        top_bar_left = f"Епіцентр: {lat_val:.4f}, {lon_val:.4f} | А4 альбомний"
         top_bar_right = f"Радіус: {max_radius:.2f} км | Площа: {max_area:.2f} км²"
     else:
         top_bar_left = "Епіцентр ядерного вибуху не обрано — клікніть на карті"
@@ -348,7 +391,7 @@ with col_right:
         m,
         key="epicenter_map",
         width=None,
-        height=440,
+        height=460,
         use_container_width=True,
         returned_objects=["last_clicked", "zoom"]
     )
@@ -407,38 +450,26 @@ with col_right:
         s_tr_mod = math.pi * max(0.0, (r_tr_mod ** 2) - (r_tr_sev ** 2))
         s_tr_lit = math.pi * max(0.0, (r_tr_lit ** 2) - (r_tr_mod ** 2))
 
-        s_b_3 = math.pi * (r_b_3 ** 2)
-        s_b_2 = math.pi * max(0.0, (r_b_2 ** 2) - (r_b_3 ** 2))
-        s_b_1_ring = math.pi * max(0.0, (r_b_1 ** 2) - (r_b_2 ** 2))
         s_b_1 = math.pi * (r_b_1 ** 2)
-
-        s_r_4 = math.pi * (r_r_4 ** 2)
-        s_r_3 = math.pi * max(0.0, (r_r_3 ** 2) - (r_r_4 ** 2))
-        s_r_2 = math.pi * max(0.0, (r_r_2 ** 2) - (r_r_3 ** 2))
-        s_r_1_ring = math.pi * max(0.0, (r_r_1 ** 2) - (r_r_2 ** 2))
         s_r_1 = math.pi * (r_r_1 ** 2)
 
         def pop_in_circle(r_target: float) -> float:
             if r_target <= 0.0:
                 return 0.0
 
-            # 1. Коло зони значних руйнувань
             r_in_sev = min(r_target, r_dest_sev)
             pop = math.pi * (r_in_sev ** 2) * p_sev
 
-            # 2. Кільце зони помірних руйнувань
             if r_target > r_dest_sev and r_dest_mod > r_dest_sev:
                 r_in_mod = min(r_target, r_dest_mod)
                 area_mod = math.pi * max(0.0, (r_in_mod ** 2) - (r_dest_sev ** 2))
                 pop += area_mod * p_mod
 
-            # 3. Кільце зони слабких руйнувань
             if r_target > r_dest_mod and r_dest_lit > r_dest_mod:
                 r_in_lit = min(r_target, r_dest_lit)
                 area_lit = math.pi * max(0.0, (r_in_lit ** 2) - (r_dest_mod ** 2))
                 pop += area_lit * p_lit
 
-            # 4. Частина поза зоною слабких руйнувань
             if r_target > r_dest_lit:
                 area_ext = math.pi * max(0.0, (r_target ** 2) - (r_dest_lit ** 2))
                 pop += area_ext * p_ext
@@ -450,32 +481,27 @@ with col_right:
                 return 0.0
             return max(0.0, pop_in_circle(r_outer) - pop_in_circle(r_inner))
 
-        # Населення у зонах руйнування
         pop_dest_sev = pop_in_circle(r_dest_sev)
         pop_dest_mod = pop_in_ring(r_dest_sev, r_dest_mod)
         pop_dest_lit = pop_in_ring(r_dest_mod, r_dest_lit)
         pop_dest_total = pop_dest_sev + pop_dest_mod + pop_dest_lit
 
-        # Травми (як частка від населення у відповідних кільцях зон руйнування)
         has_trauma_sev = pop_in_circle(r_tr_sev)
         has_trauma_mod = pop_in_ring(r_tr_sev, r_tr_mod)
         has_trauma_lit = pop_in_ring(r_tr_mod, r_tr_lit)
         has_trauma_total = has_trauma_sev + has_trauma_mod + has_trauma_lit
 
-        # Опіки шкіри (як частка від населення у відповідних кільцях зон руйнування)
         has_burns_3 = pop_in_circle(r_b_3)
         has_burns_2 = pop_in_ring(r_b_3, r_b_2)
         has_burns_1 = pop_in_ring(r_b_2, r_b_1)
         has_burns_total = pop_in_circle(r_b_1)
 
-        # Гостра променева хвороба (як частка від населення у відповідних кільцях зон руйнування)
         has_rad_4 = pop_in_circle(r_r_4)
         has_rad_3 = pop_in_ring(r_r_4, r_r_3)
         has_rad_2 = pop_in_ring(r_r_3, r_r_2)
         has_rad_1 = pop_in_ring(r_r_2, r_r_1)
         has_rad_total = pop_in_circle(r_r_1)
 
-        # Сумарне населення в усіх зонах ураження та постраждалі (покільцево без подвійного обліку)
         all_radii = sorted(list(set([
             0.0, r_dest_sev, r_dest_mod, r_dest_lit,
             r_tr_sev, r_tr_mod, r_tr_lit,
@@ -598,3 +624,48 @@ with col_right:
             ("Опіки шкіри (І-ІІІ ступенів)", f"{r_b_1:.2f}", f"{s_b_1:.2f}"),
             ("Гостра променева хвороба (І-IV ступенів)", f"{r_r_1:.2f}", f"{s_r_1:.2f}"),
         ]
+
+        csv_buf = io.StringIO()
+        writer = csv.writer(csv_buf, delimiter=";")
+        writer.writerow(["Параметр", "Значення"])
+        writer.writerow(["Потужність вибуху (Кт)", yield_val])
+        writer.writerow(["Широта (Lat)", f"{lat_val:.4f}"])
+        writer.writerow(["Довгота (Lon)", f"{lon_val:.4f}"])
+        writer.writerow(["Щільність — зона значних руйнувань (тис./км²)", f"{density_sev:.1f}"])
+        writer.writerow(["Щільність — зона помірних руйнувань (тис./км²)", f"{density_mod:.1f}"])
+        writer.writerow(["Щільність — зона слабких руйнувань (тис./км²)", f"{density_lit:.1f}"])
+        writer.writerow(["Щільність — поза зоною слабких руйнувань (тис./км²)", f"{density_ext:.1f}"])
+        writer.writerow([])
+        writer.writerow(["Показник втрат", "Кількість (осіб)"])
+        writer.writerows(losses_rows)
+        writer.writerow([])
+        writer.writerow(["Зона ураження", "Радіус (км)", "Площа (кв. км)"])
+        writer.writerows(radii_rows)
+
+        st.markdown('<div class="export-buttons-marker"></div>', unsafe_allow_html=True)
+        dl_col1, dl_col2 = st.columns(2, gap="medium")
+        with dl_col1:
+            print_clicked = st.button("ДРУК КАРТИ (PDF)", key="btn_print_pdf", use_container_width=True)
+        with dl_col2:
+            st.download_button(
+                label="ЗБЕРЕГТИ РОЗРАХУНКИ (CSV)",
+                data=csv_buf.getvalue().encode("utf-8-sig"),
+                file_name=f"cbrnu_blast_{lat_val:.4f}_{lon_val:.4f}.csv",
+                mime="text/csv",
+                key="btn_export_csv",
+                use_container_width=True,
+            )
+
+        if print_clicked:
+            components.html(
+                """
+                <script>
+                    try {
+                        window.parent.print();
+                    } catch (e) {
+                        window.print();
+                    }
+                </script>
+                """,
+                height=0,
+            )
