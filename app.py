@@ -66,6 +66,7 @@ st.markdown("""
         width: 100% !important;
         height: 100% !important;
         min-height: 100% !important;
+    }
     .map-legend {
         background-color: #161b22;
         border: 1px solid #FFD700;
@@ -74,8 +75,6 @@ st.markdown("""
         border-radius: 0 0 2px 2px;
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-rows: repeat(3, auto);
-        grid-auto-flow: column;
         gap: 6px 16px;
         font-size: 12px;
         color: #E0E0E0;
@@ -246,9 +245,7 @@ st.markdown("""
             color: #000000 !important;
             border: 1.5px solid #000000 !important;
             border-radius: 0 !important;
-            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-            grid-template-rows: repeat(3, auto) !important;
-            grid-auto-flow: column !important;
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
             font-size: 9.5pt !important;
             padding: 5px 10px !important;
             break-inside: avoid;
