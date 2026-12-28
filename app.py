@@ -519,4 +519,4 @@ with col_right:
         if clicked and "lat" in clicked and "lng" in clicked:
             new_lat = round(float(clicked["lat"]), 4)
             new_lon = round(float(clicked["lng"]), 4)
-            click_key = f"{new_lat:.4f},{new_}
+           click_key = f"{new_lat:.4f},{new_lon:.4f}"
