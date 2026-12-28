@@ -50,6 +50,23 @@ st.markdown("""
         justify-content: space-between;
         border-radius: 2px 2px 0 0;
     }
+    .map-a4-marker { display: none; }
+    .map-a4-marker + div[data-testid="stCustomComponentV1"] {
+        width: 100%;
+        aspect-ratio: 297 / 210;
+        max-height: 620px;
+        overflow: hidden;
+        border: 1px solid #FFD700;
+        border-top: none;
+        border-radius: 0 0 2px 2px;
+        background-color: #161b22;
+    }
+    .map-a4-marker + div[data-testid="stCustomComponentV1"] > div,
+    .map-a4-marker + div[data-testid="stCustomComponentV1"] iframe {
+        width: 100% !important;
+        height: 100% !important;
+        min-height: 100% !important;
+    }
     .results-card {
         border: 1px solid #1e293b;
         background-color: #0d1117;
@@ -116,7 +133,7 @@ st.markdown("""
 
     @page {
         size: A4 landscape;
-        margin: 10mm;
+        margin: 8mm;
     }
 
     @media print {
@@ -138,37 +155,58 @@ st.markdown("""
         }
 
         html, body, .stApp, [data-testid="stMain"], .block-container {
-            width: 100% !important;
-            max-width: 100% !important;
+            width: 281mm !important;
+            max-width: 281mm !important;
             margin: 0 !important;
             padding: 0 !important;
             background-color: #ffffff !important;
             color: #000000 !important;
         }
 
-        [data-testid="stHorizontalBlock"] > div:nth-child(2) {
+        [data-testid="stHorizontalBlock"],
+        [data-testid="stHorizontalBlock"] > div:nth-child(2),
+        [data-testid="stVerticalBlock"],
+        [data-testid="element-container"] {
             width: 100% !important;
+            max-width: 100% !important;
             flex: 1 1 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            gap: 0 !important;
         }
 
         .map-top-bar {
             background-color: #ffffff !important;
             color: #000000 !important;
             border: 1.5px solid #000000 !important;
-            margin-bottom: 6px !important;
+            border-bottom: none !important;
+            height: 10mm !important;
+            align-items: center;
+            box-sizing: border-box;
             break-inside: avoid;
             page-break-inside: avoid;
         }
 
-        [data-testid="stCustomComponentV1"],
-        iframe[title="streamlit_folium.st_folium"] {
-            width: 100% !important;
-            height: 175mm !important;
-            min-height: 175mm !important;
-            max-height: 175mm !important;
-            border: 1px solid #000000 !important;
+        .map-a4-marker + div[data-testid="stCustomComponentV1"],
+        [data-testid="stCustomComponentV1"] {
+            width: 281mm !important;
+            height: 184mm !important;
+            min-height: 184mm !important;
+            max-height: 184mm !important;
+            aspect-ratio: auto !important;
+            border: 1.5px solid #000000 !important;
+            border-radius: 0 !important;
             break-inside: avoid;
             page-break-inside: avoid;
+        }
+
+        .map-a4-marker + div[data-testid="stCustomComponentV1"] > div,
+        .map-a4-marker + div[data-testid="stCustomComponentV1"] iframe,
+        iframe[title="streamlit_folium.st_folium"] {
+            width: 100% !important;
+            height: 184mm !important;
+            min-height: 184mm !important;
+            max-height: 184mm !important;
         }
     }
     </style>
@@ -387,11 +425,12 @@ with col_right:
             icon=folium.Icon(color="black", icon="warning-sign")
         ).add_to(m)
 
+    st.markdown('<div class="map-a4-marker"></div>', unsafe_allow_html=True)
     map_data = st_folium(
         m,
         key="epicenter_map",
         width=None,
-        height=460,
+        height=540,
         use_container_width=True,
         returned_objects=["last_clicked", "zoom"]
     )
@@ -660,11 +699,7 @@ with col_right:
             components.html(
                 """
                 <script>
-                    try {
-                        window.parent.print();
-                    } catch (e) {
-                        window.print();
-                    }
+                    try { window.parent.print(); } catch (e) { window.print(); }
                 </script>
                 """,
                 height=0,
